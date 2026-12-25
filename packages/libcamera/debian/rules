@@ -47,6 +47,7 @@ execute_before_dh_install:
 execute_after_dh_install:
 	install -m 0644 tuning/imx355.yaml tuning/imx386.yaml \
 		tuning/imx519.yaml tuning/imx376.yaml tuning/imx371.yaml \
+		tuning/imx363.yaml \
 		debian/libcamera-ipa/usr/share/libcamera/ipa/simple/
 
 # Stripping changes the modules, so their signatures are made again

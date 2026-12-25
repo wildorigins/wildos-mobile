@@ -20,3 +20,5 @@
 0013-ipa-simple-Keep-the-frame-within-the-application-s-limit.patch
 # Wild OS: the OnePlus 6T's three sensors (helpers and static properties).
 0014-libcamera-camera_sensor-Add-the-OnePlus-6T-sensors.patch
+# Wild OS: the Pixel 3 and 3 XL rear sensor (helper and static properties).
+0015-libcamera-camera_sensor-Add-the-Pixel-3-rear-sensor.patch

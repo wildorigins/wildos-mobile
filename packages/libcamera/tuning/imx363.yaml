@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: CC0-1.0
+# Pixel 3 and 3 XL rear camera (imx363): the black level and the software ISP's own white
+# balance, adjustment and exposure. No colour matrix yet: that needs
+# calibration shots of a chart under known light.
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+      blackLevel: 4096
+  - Awb:
+  - Adjust:
+  - Agc:
+...

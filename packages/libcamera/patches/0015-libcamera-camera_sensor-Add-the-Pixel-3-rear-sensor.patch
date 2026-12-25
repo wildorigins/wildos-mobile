@@ -1,0 +1,56 @@
+From: Wild OS <dev@wildos.invalid>
+Subject: [PATCH] libcamera: camera_sensor: Add Sony IMX363 sensor properties
+ and helper
+
+The Pixel 3 and 3 XL rear camera is a Sony IMX363. Without a helper the
+software ISP took the gain code for the gain itself: the code runs 0 to
+480 and the gain is 512 / (512 - code), 16x at the top, so the exposure
+loop crept and the viewfinder took seconds to brighten. Black level 64
+at 10 bits, as the other Sony sensors here; test pattern indices follow
+the kernel imx363 driver's menu.
+---
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -629,6 +629,17 @@
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("imx355", CameraSensorHelperImx355)
+ 
++class CameraSensorHelperImx363 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperImx363()
++	{
++		blackLevel_ = 4096;
++		gain_ = AnalogueGainLinear{ 0, 512, -1, 512 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("imx363", CameraSensorHelperImx363)
++
+ class CameraSensorHelperImx386 : public CameraSensorHelper
+ {
+ public:
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp	2026-12-21 10:49:33
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp	2026-12-21 10:49:44
+@@ -277,6 +277,22 @@
+ 				.hblankDelay = 2
+ 			},
+ 		} },
++		{ "imx363", {
++			.unitCellSize = { 1400, 1400 },
++			.testPatternModes = {
++				{ controls::draft::TestPatternModeOff, 0 },
++				{ controls::draft::TestPatternModeSolidColor, 1 },
++				{ controls::draft::TestPatternModeColorBars, 2 },
++				{ controls::draft::TestPatternModeColorBarsFadeToGray, 3 },
++				{ controls::draft::TestPatternModePn9, 4 },
++			},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
+ 		{ "imx386", {
+ 			.unitCellSize = { 1250, 1250 },
+ 			.testPatternModes = {
