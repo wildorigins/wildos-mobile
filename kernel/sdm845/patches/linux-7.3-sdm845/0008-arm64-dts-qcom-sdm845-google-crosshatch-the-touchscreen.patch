@@ -1,0 +1,63 @@
+From: Wild OS
+Subject: [PATCH] arm64: dts: qcom: sdm845-google-crosshatch: the touchscreen
+
+The Pixel 3 XL's Samsung S6SY761 on i2c2, from Google's
+sdm845-c1-touch.dtsi: address 0x48, interrupt GPIO 125, reset GPIO 99
+and the AP/sensor-hub switch GPIO 136, both held high.
+
+---
+--- a/arch/arm64/boot/dts/qcom/sdm845-google-crosshatch.dts	2026-12-19 15:42:51
++++ b/arch/arm64/boot/dts/qcom/sdm845-google-crosshatch.dts	2026-12-19 15:42:51
+@@ -26,11 +26,52 @@
+ 	stride = <(1440 * 4)>;
+ };
+ 
++/*
++ * The touchscreen: a Samsung S6SY761 on QUP2 (i2c2), as in Google's
++ * sdm845-c1-touch.dtsi, where the Pixel 3 has an ST FTS5 at 0x49. Its
++ * firmware lives in the chip. GPIO 99 is its reset and GPIO 136 routes it
++ * to the application processor instead of the sensor hub (high: AP).
++ * Neither is driven by the mainline driver, so both are hogged high.
++ */
++&i2c2 {
++	clock-frequency = <400000>;
++
++	status = "okay";
++
++	touchscreen@48 {
++		compatible = "samsung,s6sy761";
++		reg = <0x48>;
++
++		interrupts-extended = <&tlmm 125 IRQ_TYPE_LEVEL_LOW>;
++		pinctrl-0 = <&touchscreen_irq_n>;
++		pinctrl-names = "default";
++
++		avdd-supply = <&vreg_l19a_3p3>;
++		vdd-supply = <&vreg_l14a_1p8>;
++	};
++};
++
+ &mdss {
+ 	/* Disable for now so simple-framebuffer continues working */
+ 	status = "disabled";
+ };
+ 
++&tlmm {
++	touchscreen-reset-hog {
++		gpio-hog;
++		gpios = <99 GPIO_ACTIVE_HIGH>;
++		output-high;
++		line-name = "touchscreen-reset";
++	};
++
++	touchscreen-switch-hog {
++		gpio-hog;
++		gpios = <136 GPIO_ACTIVE_HIGH>;
++		output-high;
++		line-name = "touchscreen-to-ap";
++	};
++};
++
+ &wifi {
+ 	qcom,calibration-variant = "Google_crosshatch";
+ };
