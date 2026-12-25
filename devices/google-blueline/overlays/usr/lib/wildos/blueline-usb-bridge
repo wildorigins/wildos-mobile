@@ -1,0 +1,38 @@
+#!/bin/sh
+# Development images only: the phone bridge's USB ports for the running
+# system. The initramfs set them up (scripts/init-top/wildos-usb-console)
+# and they stay bound across the switch to the real root: this only builds
+# them if they are missing (a start without that initramfs). The first port
+# gets a login console (serial-getty@ttyGS0, enabled in the image: the
+# phone's user, sudo with the development PIN, as on the emulator's serial
+# console); the second streams the journal, so the PC sees every warning
+# and crash as it happens (devices/google-oriole/bringup/login.ps1 and
+# logcap.ps1).
+set -e
+
+G=/sys/kernel/config/usb_gadget/wild
+mountpoint -q /sys/kernel/config || mount -t configfs configfs /sys/kernel/config
+
+if [ ! -e "$G/UDC" ] || [ -z "$(cat "$G/UDC")" ]; then
+    udc=$(ls /sys/class/udc | head -n1)
+    [ -n "$udc" ] || { echo "no USB device controller" >&2; exit 1; }
+    mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409" "$G/functions/acm.shell" "$G/functions/acm.log"
+    echo 0x1d6b > "$G/idVendor"
+    echo 0x0104 > "$G/idProduct"
+    echo 0x0200 > "$G/bcdUSB"
+    echo 0xEF > "$G/bDeviceClass"
+    echo 0x02 > "$G/bDeviceSubClass"
+    echo 0x01 > "$G/bDeviceProtocol"
+    echo wildos-blueline > "$G/strings/0x409/serialnumber"
+    echo "Wild OS" > "$G/strings/0x409/manufacturer"
+    echo "Pixel 3" > "$G/strings/0x409/product"
+    echo "console and log" > "$G/configs/c.1/strings/0x409/configuration"
+    ln -sf "$G/functions/acm.shell" "$G/configs/c.1/"
+    ln -sf "$G/functions/acm.log" "$G/configs/c.1/"
+    echo "$udc" > "$G/UDC"
+fi
+
+log=/dev/ttyGS$(cat "$G/functions/acm.log/port_num")
+i=0
+while [ ! -c "$log" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+exec journalctl -b -f -o short-monotonic --no-pager > "$log"

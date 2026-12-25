@@ -1,0 +1,37 @@
+#!/bin/sh
+# The phone's clock across power-offs on a PMIC whose RTC Linux cannot set.
+#
+#   rtc-offset restore   at boot: system time = RTC + saved offset
+#   rtc-offset save      after a time sync and at shutdown: offset = system - RTC
+#
+# Qualcomm's PMIC RTC (rtc-pm8xxx) keeps counting while the phone is off,
+# but TrustZone refuses writes to it, so it counts from wherever it was
+# last zeroed (on sdm845 phones, often early 1970). Android keeps the difference
+# to real time on disk and adds it back at every start; this does the
+# same. Without it the phone started at the last saved time until Wi-Fi
+# came up, and with no network it stayed wrong.
+set -eu
+
+rtc=/sys/class/rtc/rtc0/since_epoch
+state=/var/lib/wildos/rtc-offset
+
+[ -r "$rtc" ] || { echo "rtc-offset: no RTC" >&2; exit 0; }
+
+case "${1:-}" in
+    restore)
+        [ -r "$state" ] || { echo "rtc-offset: no saved offset yet"; exit 0; }
+        offset=$(cat "$state")
+        now=$(( $(cat "$rtc") + offset ))
+        # Never go back before what the system already believes (the build
+        # time systemd starts from, or a clock file restored earlier).
+        [ "$now" -gt "$(date +%s)" ] || { echo "rtc-offset: saved offset is behind the clock; left as it is"; exit 0; }
+        date -u -s "@$now" >/dev/null
+        echo "rtc-offset: clock set from the RTC to $(date -u +%FT%TZ)" ;;
+    save)
+        mkdir -p "${state%/*}"
+        echo $(( $(date +%s) - $(cat "$rtc") )) > "$state.new"
+        mv "$state.new" "$state" ;;
+    *)
+        sed -n '2,6p' "$0" >&2
+        exit 2 ;;
+esac

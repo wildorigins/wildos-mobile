@@ -1,0 +1,15 @@
+[Unit]
+Description=Phone bridge: live journal over USB (development images)
+ConditionKernelCommandLine=wildos.dev=1
+After=systemd-journald.service
+
+[Service]
+ExecStart=/usr/lib/wildos/blueline-usb-bridge
+Restart=on-failure
+RestartSec=2
+# Only a log pump: journalctl blocks writing to the USB port when the PC is
+# not reading it, and must not hold up a shutdown for the 90 s default.
+TimeoutStopSec=2s
+
+[Install]
+WantedBy=multi-user.target

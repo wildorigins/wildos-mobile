@@ -1,0 +1,9 @@
+[Unit]
+Description=Relink the Pixel 3's firmware when droid-juicer writes it
+
+[Path]
+PathChanged=/var/lib/wildos/firmware/qcom/sdm845/pixel3
+Unit=blueline-firmware-links.service
+
+[Install]
+WantedBy=multi-user.target

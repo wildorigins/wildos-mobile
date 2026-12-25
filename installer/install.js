@@ -212,7 +212,7 @@ function choose(device, detected) {
   const changed = state.device !== device;
   state.device = device;
   const info = phoneInfo();
-  document.querySelectorAll('[data-only]').forEach((e) => { e.hidden = e.dataset.only !== device; });
+  document.querySelectorAll('[data-only]').forEach((e) => { e.hidden = !e.dataset.only.split(' ').includes(device); });
   document.querySelectorAll('[data-fill]').forEach((e) => { e.textContent = info[e.dataset.fill] || ''; });
   $('#pkg').href = release() + (info.package || '');
   // The Pixel has no firmware check: step 5 is only a Continue.

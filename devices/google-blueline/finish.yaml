@@ -1,0 +1,18 @@
+{{- $architecture := or .architecture "arm64" -}}
+{{- $image := or .image "wildos-mobile-google-blueline" -}}
+
+# Hands the kernel (with the Pixel 3's device tree appended), the initramfs and
+# the command line to tools/wild-release, which makes the boot image.
+
+architecture: {{ $architecture }}
+
+actions:
+  - action: run
+    description: Write the kernel command line
+    chroot: true
+    script: write-cmdline.sh
+
+  - action: run
+    description: Export kernel, initramfs and command line
+    chroot: false
+    script: export-boot.sh {{ $image }}

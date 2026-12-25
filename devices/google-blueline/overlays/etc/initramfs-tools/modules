@@ -1,0 +1,15 @@
+# What the Pixel 3 needs before the root filesystem is mounted, with
+# MODULES=list (conf.d/wildos-device.conf). Storage (UFS), I2C, pinctrl,
+# regulators, interconnects and the crypto engine are built into the
+# kernel; dependencies of the modules below come along.
+# Root: LUKS on the UFS.
+dm_crypt
+# The disk unlock screen: the display (MSM DRM, its display clock
+# controller and the Pixel 3's LG SW43408 OLED panel), and the ST FTS5
+# touchscreen. The GPU microcode follows msm; the zap shader and DSP
+# firmware come from qcom-phone-utils' initramfs hook. The panel driver is
+# built in on the sdm845 config; naming it here costs nothing if it is.
+dispcc_sdm845
+msm
+panel_lg_sw43408
+stmfts

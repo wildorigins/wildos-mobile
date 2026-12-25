@@ -1,4 +1,4 @@
-# Firmware the OnePlus 6 and 6T load that is not device-signed, taken from
+# Firmware the OnePlus 6 and 6T and the Pixel 3 load that is not device-signed, taken from
 # linux-firmware at the tag in firmware.conf (the same release as Debian trixie's
 # firmware-qcom-soc and firmware-atheros, hashes checked against both).
 # Everything signed for the phone (GPU zap shader, modem, DSPs, Venus,

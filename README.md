@@ -28,6 +28,7 @@ phones home.
 |-------|---------|--------------|
 | OnePlus 6T (`oneplus-fajita`) | [Web installer](https://wildos.io/install/) | Finds the mobile network but doesn't hold it yet: use Wi-Fi. A fix will come as an update. |
 | Pixel 6 (`google-oriole`) | [Web installer](https://wildos.io/install/) | Calls and texts are untested. On IPv6-only networks (such as EE) apps that need IPv4 don't work over mobile data. |
+| Pixel 3 (`google-blueline`) | Build it yourself (`tools/build.sh -d google-blueline image`) | Bring-up, not yet tried on a phone. See [devices/google-blueline/README.md](devices/google-blueline/README.md). |
 
 The installer runs in Chrome, Edge or Brave on a computer, takes about 15
 minutes and wipes the phone. It tells which phone is connected. The OnePlus 6,

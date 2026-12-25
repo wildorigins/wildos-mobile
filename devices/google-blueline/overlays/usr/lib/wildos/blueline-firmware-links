@@ -1,0 +1,36 @@
+#!/bin/sh
+# The Pixel 3's signed firmware where its device tree asks for it.
+#
+# droid-juicer (google,blueline.toml) copies the firmware off the vendor
+# and modem partitions into qcom/sdm845/pixel3, as split .mdt files. The
+# mainline device tree asks for qcom/sdm845/Google/blueline/<name>.mbn.
+# The kernel's mdt loader reads a split image through any name: it opens
+# the name it is given and then <name minus its extension>.bNN beside it.
+# So every file is linked into Google/blueline, and every <x>.mdt gets an
+# <x>.mbn link too. Everything stays on the data partition's firmware
+# directory (bound over /usr/lib/firmware/updates): it is Google's
+# firmware and never goes into the image.
+set -eu
+
+base=/var/lib/wildos/firmware/qcom/sdm845
+src=$base/pixel3
+dst=$base/Google/blueline
+
+[ -d "$src" ] || { echo "blueline-firmware-links: no $src yet (droid-juicer has not run)"; exit 0; }
+mkdir -p "$dst"
+for f in "$src"/*; do
+    [ -e "$f" ] || continue
+    name=${f##*/}
+    ln -sfn "../../pixel3/$name" "$dst/$name"
+    case $name in
+        *.mdt) ln -sfn "../../pixel3/$name" "$dst/${name%.mdt}.mbn" ;;
+    esac
+done
+# Bluetooth: the device tree names no firmware for the WCN3990, so the
+# driver asks for qca/crnv21.bin; droid-juicer puts the Pixel 3's NVM in
+# qca/pixel3.
+fw=/var/lib/wildos/firmware
+if [ -e "$fw/qca/pixel3/crnv21.bin" ]; then
+    ln -sfn pixel3/crnv21.bin "$fw/qca/crnv21.bin"
+fi
+echo "blueline-firmware-links: $(ls "$dst" | wc -l) entries in $dst"

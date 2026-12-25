@@ -1,0 +1,9 @@
+[Unit]
+Description=Save the RTC offset whenever the clock is synchronised
+
+[Path]
+PathChanged=/run/systemd/timesync/synchronized
+Unit=wildos-rtc-offset-sync.service
+
+[Install]
+WantedBy=multi-user.target

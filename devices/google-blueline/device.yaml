@@ -1,0 +1,70 @@
+{{- $architecture := or .architecture "arm64" -}}
+
+# Google Pixel 3 (blueline). The same sdm845 kernel and firmware-wildos-sdm845
+# as the OnePlus 6T, from build/<out>/debs/arm64 (tools/kernel.sh -f sdm845
+# build); Mobian's qcom-support-common adds the Qualcomm services (rmtfs,
+# pd-mapper, tqftpserv, qrtr) and droid-juicer, which copies the modem,
+# Wi-Fi, GPU and DSP firmware from the phone's own partitions
+# (droid-juicer's google,blueline.toml).
+#
+# Left out for now, against the 6T: fingerprint (the Pixel 3's sensor runs
+# through Google's Trusty, not QSEE), NFC (a PN557; neard is untested on it),
+# and the sensor DSP files (the SLPI's config lives elsewhere on Google's
+# vendor partition). README.md lists what works.
+
+architecture: {{ $architecture }}
+
+actions:
+  - action: overlay
+    description: Device settings and initramfs pieces
+    source: overlays
+
+  - action: apt
+    description: Qualcomm services and firmware extraction (Mobian)
+    recommends: false
+    packages:
+      - qcom-support-common
+      - qbootctl
+      - hexagonrpcd
+      - 81voltd
+
+  # Development image: root on the USB serial console for bring-up.
+  - action: apt
+    description: Install sudo for the development tooling
+    recommends: false
+    packages:
+      - sudo
+
+  - action: run
+    description: Let the development user become root
+    chroot: true
+    script: ../scripts/setup-dev-root.sh
+
+  - action: run
+    description: File modes of the device overlay
+    chroot: true
+    script: fix-overlay-modes.sh
+
+  - action: run
+    description: The phone bridge's USB login console and journal (development images)
+    chroot: true
+    command: systemctl enable wildos-usb-bridge.service serial-getty@ttyGS0.service
+
+  # droid-juicer writes qcom/sdm845/pixel3/*.mdt; the device tree asks for
+  # qcom/sdm845/Google/blueline/*.mbn. Linked on every start and whenever
+  # droid-juicer writes again.
+  - action: run
+    description: The Pixel 3's firmware under the names its device tree uses
+    chroot: true
+    command: systemctl enable blueline-firmware-links.service blueline-firmware-links.path
+
+  # The PMIC's RTC cannot be set from Linux (the same PM8998 as the 6T).
+  - action: run
+    description: The clock across power-offs (RTC offset)
+    chroot: true
+    command: systemctl enable wildos-rtc-offset.service wildos-rtc-offset-sync.path
+
+  - action: run
+    description: Keep Mobian's boot image hook and USB gadget off
+    chroot: true
+    script: no-boot-image-hook.sh

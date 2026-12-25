@@ -448,7 +448,8 @@ def write_bundle(conf, device, version, rel, keys, fill, steps_for):
 def flash_scripts(out, version, steps, conf):
     """flash-all.sh and flash-all.bat, written from the manifest's steps.
     Both refuse anything but an unlocked phone whose bootloader gives the
-    device's fastboot product (sdm845 on the 6T, oriole on the Pixel 6)
+    device's fastboot product (sdm845 on the 6T, oriole on the Pixel 6,
+    blueline on the Pixel 3)
     before writing a byte."""
     phone, product = conf["DEVICE_PHONE"], conf["DEVICE_FASTBOOT_PRODUCT"]
     # Only the helper needs the running slot.

@@ -1,0 +1,56 @@
+#!/bin/sh
+# Development images only (wildos.dev=1): the phone bridge's two USB serial
+# ports from the first moment of the initramfs, before anything that might
+# fail. The first is a root shell, the second streams the kernel log, so a
+# start that dies (or hangs before the screen works) can be watched and
+# driven from the PC (devices/google-oriole/bringup/logcap.ps1 and serial.ps1 work for both phones).
+# The USB controller, its PHY and the Type-C chip are built into the kernel.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+    prereqs) prereqs; exit 0 ;;
+esac
+
+grep -qw 'wildos.dev=1' /proc/cmdline || exit 0
+
+mount -t configfs configfs /sys/kernel/config 2>/dev/null
+G=/sys/kernel/config/usb_gadget/wild
+i=0
+while [ ! -e /sys/class/udc/* ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+udc=$(ls /sys/class/udc 2>/dev/null | head -n1)
+[ -n "$udc" ] || exit 0
+
+mkdir -p $G/strings/0x409 $G/configs/c.1/strings/0x409 $G/functions/acm.shell $G/functions/acm.log
+echo 0x1d6b > $G/idVendor
+echo 0x0104 > $G/idProduct
+echo 0x0200 > $G/bcdUSB
+echo 0xEF > $G/bDeviceClass
+echo 0x02 > $G/bDeviceSubClass
+echo 0x01 > $G/bDeviceProtocol
+echo wildos-blueline > $G/strings/0x409/serialnumber
+echo "Wild OS" > $G/strings/0x409/manufacturer
+echo "Pixel 3 (initramfs)" > $G/strings/0x409/product
+echo "shell and log" > $G/configs/c.1/strings/0x409/configuration
+ln -sf $G/functions/acm.shell $G/configs/c.1/
+ln -sf $G/functions/acm.log $G/configs/c.1/
+echo "$udc" > $G/UDC || exit 0
+
+shell=/dev/ttyGS$(cat $G/functions/acm.shell/port_num)
+log=/dev/ttyGS$(cat $G/functions/acm.log/port_num)
+# Both end when the initramfs does: after the switch to the real root their
+# /dev and their programs are gone, and the system's own bridge
+# (wildos-usb-bridge, serial-getty@ttyGS0) takes the ports over. Every wait
+# ends when sleep fails, or a loop whose port never appeared spins a core
+# flat out for the life of the system (it did: warm phone, slow shutdown).
+(
+    while [ ! -c "$log" ]; do sleep 0.2 || exit 0; done
+    exec cat /proc/kmsg > "$log"
+) &
+(
+    while [ ! -c "$shell" ]; do sleep 0.2 || exit 0; done
+    while [ -x /scripts/init-top/wildos-usb-console ]; do
+        setsid sh -c "exec sh -i <$shell >$shell 2>&1"
+        sleep 1 || exit 0
+    done
+) &
+exit 0

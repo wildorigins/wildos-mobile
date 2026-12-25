@@ -1,0 +1,13 @@
+[Unit]
+Description=Link the Pixel 3's firmware to the names its device tree uses
+Documentation=file:///usr/lib/wildos/blueline-firmware-links
+After=local-fs.target droid-juicer.service
+Before=rmtfs.service tqftpserv.service pd-mapper.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/wildos/blueline-firmware-links
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
