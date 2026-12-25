@@ -10,7 +10,7 @@ own stack, as it runs Google's on the Pixel 6 (`devices/google-oriole/fingerprin
 
 | Piece | Where | State |
 |---|---|---|
-| `/dev/qseecom` and `/dev/ion` with the vendor ABI | `kernel/sdm845/patches/linux-7.2-sdm845/0001` (`wildos_qsee`) | works: OnePlus's `libQSEEComAPI.so` starts and shuts down `gfp9508` |
+| `/dev/qseecom` and `/dev/ion` with the vendor ABI | `kernel/sdm845/patches/linux-7.3-sdm845/0001` (`wildos_qsee`) | works: OnePlus's `libQSEEComAPI.so` starts and shuts down `gfp9508` |
 | `/dev/goodix_fp`: power, reset, interrupt, netlink 25 | `0002` (`goodix_oneplus_fp`) and the DT node in `0003` | works: the HAL opens it, touch-down and UI-ready reach it as netlink events |
 | OnePlus's HAL module, `libQSEEComAPI`, `qseecomd` and their Android 11 runtime | `tools/extract-fingerprint-vendor -d fajita -V vendor_a.img -S <Android 11 GSI system.img>` | extracted (53 files), staged on the phone at `/var/lib/wildos-fp/android` |
 | The trusted apps and `cmnlib`/`cmnlib64` | the phone's `modem_a/image`, under `/lib/firmware/updates/qcom/sdm845/oneplus6/qsee` and the chroot's `/vendor/firmware_mnt/image` | loaded by hand so far |

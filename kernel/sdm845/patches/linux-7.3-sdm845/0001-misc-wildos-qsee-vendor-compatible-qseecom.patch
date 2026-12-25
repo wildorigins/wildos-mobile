@@ -26,20 +26,20 @@ diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
 index 390256e..913d85f 100644
 --- a/drivers/misc/Kconfig
 +++ b/drivers/misc/Kconfig
-@@ -651,4 +651,5 @@ source "drivers/misc/mchp_pci1xxxx/Kconfig"
- source "drivers/misc/keba/Kconfig"
+@@ -652,4 +652,5 @@ source "drivers/misc/keba/Kconfig"
  source "drivers/misc/amd-sbi/Kconfig"
  source "drivers/misc/rp1/Kconfig"
+ source "drivers/misc/issei/Kconfig"
 +source "drivers/misc/wildos-qsee/Kconfig"
  endmenu
 diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
 index fed47c7..37f9d9d 100644
 --- a/drivers/misc/Makefile
 +++ b/drivers/misc/Makefile
-@@ -74,3 +74,4 @@ obj-$(CONFIG_MCHP_LAN966X_PCI)	+= lan966x-pci.o
- obj-y				+= keba/
+@@ -71,3 +71,4 @@ obj-y				+= keba/
  obj-y				+= amd-sbi/
  obj-$(CONFIG_MISC_RP1)		+= rp1/
+ obj-$(CONFIG_INTEL_SSEI)	+= issei/
 +obj-$(CONFIG_WILDOS_QSEE)	+= wildos-qsee/
 diff --git a/drivers/misc/wildos-qsee/Kconfig b/drivers/misc/wildos-qsee/Kconfig
 new file mode 100644
