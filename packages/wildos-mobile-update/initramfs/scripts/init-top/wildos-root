@@ -7,6 +7,10 @@
 # root, which cannot be written, so every start ended in a panic and a
 # restart ten seconds after the PIN. Writing ROOT to param.conf is how
 # initramfs-tools lets a script change it.
+#
+# Google's bootloader on the Pixel 6 puts its own root=/dev/ram0 in front
+# instead. It names the ramdisk already running, never the data partition,
+# so it is passed over.
 PREREQ=""
 prereqs() { echo "$PREREQ"; }
 case "$1" in
@@ -16,6 +20,7 @@ esac
 root=""
 for x in $(cat /proc/cmdline); do
     case "$x" in
+        root=/dev/ram*) ;;
         root=*) root=${x#root=}; break ;;
     esac
 done

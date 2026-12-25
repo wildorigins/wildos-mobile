@@ -17,6 +17,9 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONTAINER_IMAGE="${WILDOS_CONTAINER_IMAGE:-wildos-mobile-build:dev}"
 MOBIAN_REPO="https://repo.mobian.org"
+# Mobian keeps only its newest upload of a kernel, so the source we pin goes
+# from there with the next one. Our own copy; the .dsc hash covers both.
+SOURCE_MIRROR="https://dl.wildos.io/mobile/kernel-source"
 # Suites searched for the source; a family can name others in kernel.conf.
 MOBIAN_SUITES="trixie-updates trixie"
 FIRMWARE_GIT="https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain"
@@ -95,14 +98,24 @@ latest_version() {
 
 pool_url() { echo "$MOBIAN_REPO/pool/main/${MOBIAN_SOURCE:0:1}/$MOBIAN_SOURCE"; }
 
+# From Mobian while it has the file, else from our copy.
+fetch_file() {
+    [ -f "$cache/$1" ] && return
+    log "downloading $1"
+    curl -fsSL -o "$cache/$1.part" "$(pool_url)/$1" \
+        || curl -fsSL -o "$cache/$1.part" "$SOURCE_MIRROR/$1" \
+        || die "$1 is neither at Mobian nor at $SOURCE_MIRROR"
+    mv "$cache/$1.part" "$cache/$1"
+}
+
 fetch_source() {
     apt_setup
     local dsc="${MOBIAN_SOURCE}_${MOBIAN_VERSION}.dsc" f
-    [ -f "$cache/$dsc" ] || curl -fsSL -o "$cache/$dsc" "$(pool_url)/$dsc"
+    fetch_file "$dsc"
     echo "$MOBIAN_DSC_SHA256  $cache/$dsc" | sha256sum -c --quiet - \
         || { rm -f "$cache/$dsc"; die "$dsc does not match MOBIAN_DSC_SHA256"; }
     awk '/^Checksums-Sha256:/{s=1;next} /^[A-Z]/{s=0} s{print $3}' "$cache/$dsc" | while read -r f; do
-        [ -f "$cache/$f" ] || { log "downloading $f"; curl -fsSL -o "$cache/$f.part" "$(pool_url)/$f"; mv "$cache/$f.part" "$cache/$f"; }
+        fetch_file "$f"
     done
     rm -rf "$work/src"
     # dpkg-source checks every tarball against the pinned .dsc and applies

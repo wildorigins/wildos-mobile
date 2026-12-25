@@ -1,3 +1,12 @@
+wildos-mobile-update (0.1.20) trixie; urgency=medium
+
+  * Pixel 6: a phone no longer restarts into fastboot after the PIN is
+    chosen. Google's bootloader puts root=/dev/ram0 first on the command
+    line, and since 0.1.19 the initramfs waited for that instead of the data
+    partition. Found and tested on a Pixel 6 by the reporter (#4).
+
+ -- Wild OS <dev@wildos.invalid>  Fri, 25 Dec 2026 16:20:00 +0000
+
 wildos-mobile-update (0.1.19) trixie; urgency=medium
 
   * A OnePlus 6T whose firmware adds its own root= no longer restarts ten
