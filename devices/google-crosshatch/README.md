@@ -15,8 +15,9 @@ touch controller and needs its own port.
 ## What works and what does not
 
 These results are from one phone, between 2026-12-19 and 2026-12-21, on
-kernel 7.3.9. The kernel is now 7.3.11, which **no phone has run yet**, so
-what works has to be checked again.
+kernel 7.3.9. The kernel is now 7.3.11. On 2026-12-31 the same phone started
+on it, touch worked at the PIN screen, and it unlocked and joined Wi-Fi. The
+rest has to be checked again.
 
 | Part | State |
 |---|---|
@@ -155,8 +156,7 @@ The `a6xx_gmu_init` "Mx Level 416 not found" errors at start are harmless.
 
 ## To test next
 
-1. On 7.3.11, everything the table lists as working, starting with the
-   picture and touch at the PIN screen, the unlock and Wi-Fi.
+1. On 7.3.11, everything else the table lists as working.
 2. With a SIM: calls both ways, texts both ways, mobile data.
 3. Suspend and wake, and battery use overnight.
 4. `sudo /usr/lib/wildos/update/slot info`, `qbootctl` and `qcom-gpt check`
