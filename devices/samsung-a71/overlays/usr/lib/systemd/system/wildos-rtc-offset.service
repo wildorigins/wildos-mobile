@@ -1,0 +1,17 @@
+[Unit]
+Description=Set the clock from the RTC and the saved offset (RTC Linux cannot write)
+Documentation=file:///usr/lib/wildos/rtc-offset
+DefaultDependencies=no
+After=local-fs.target
+Before=time-set.target sysinit.target systemd-timesyncd.service shutdown.target
+Wants=time-set.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/wildos/rtc-offset restore
+ExecStop=/usr/lib/wildos/rtc-offset save
+
+[Install]
+WantedBy=sysinit.target

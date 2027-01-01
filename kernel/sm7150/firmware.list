@@ -1,0 +1,18 @@
+# Firmware the Samsung Galaxy A71 loads that is not device-signed,
+# taken from linux-firmware at the tag in firmware.conf. The
+# device-signed blobs (GPU zap shader, ADSP, modem, CDSP, Venus,
+# IPA firmware — the firmware-name paths in the A71 device tree,
+# qcom/sm7150/samsung/a715f/…) are copied from the phone's own
+# partitions by droid-juicer at first boot instead, as on fajita.
+# Format: sha256 path
+#
+# The three hashes below are the sdm845 family's, for the same files
+# at the same linux-firmware tag (20250410): the WCN3990 Wi-Fi
+# firmware/board file and the WCN3990 Bluetooth TLV, which the A71's
+# WCN3990 loads identically. The GPU files are NOT here: the Adreno
+# 618's GMU firmware naming in linux-firmware is unverified for this
+# port, and a wrong-named entry would fail the build for nothing —
+# add them with their hashes when the GPU bring-up checks them.
+c03d801cba1233914d777644e368ea942f36064e805ba6102514dedb47e53c76 ath10k/WCN3990/hw1.0/board-2.bin
+fef6539e0127579536bc977be57a90d018b83f2931fedc3a8870fbe38d6c4127 ath10k/WCN3990/hw1.0/firmware-5.bin
+62ce092b55e5d4bd511a637b3d8b5d56bc9fb39b5fa9639ea0a54f161daff144 qca/crbtfw21.tlv

@@ -1,0 +1,85 @@
+{{- $architecture := or .architecture "arm64" -}}
+
+# Samsung Galaxy A71 (a71). Our sm7150 kernel and firmware-wildos-sm7150
+# come in with our packages from build/<out>/debs/arm64
+# (kernel/sm7150, built gs101-style); Mobian's qcom-support-common adds
+# the Qualcomm services (rmtfs, pd-mapper, tqftpserv, qrtr) and
+# droid-juicer, which copies the modem, Wi-Fi and DSP firmware from
+# the phone's own partitions.
+#
+# Differences from fajita, all deliberate:
+# - No qbootctl: it switches A/B slots and the UFS boot LUN; this
+#   phone has neither slots nor a second boot LUN (device.conf,
+#   DEVICE_SLOT_BACKEND).
+# - No fingerprint or NFC actions: the fingerprint sensor is an
+#   optical in-display part and the NFC controller sits on i2c2,
+#   neither with mainline support or a device-tree node yet.
+# - No first-boot firmware-copy services yet: fajita's copy
+#   calibration and modem files off vendor/persist with
+#   fajita-specific paths. The A71 equivalents (its firmware lives
+#   on dedicated modem/dsp partitions and in super's vendor, across
+#   several UFS LUNs — porting spec §B.3) are Stage 2/4 work,
+#   listed in the README.
+
+architecture: {{ $architecture }}
+
+actions:
+  - action: overlay
+    description: Device settings and initramfs pieces
+    source: overlays
+
+  - action: apt
+    description: Qualcomm services and firmware extraction (Mobian)
+    recommends: false
+    packages:
+      - qcom-support-common
+      - hexagonrpcd
+      # The IMS data service the modem asks for its ims bearer. Kept
+      # for the Stage 4 modem experiment; telephony on sm7150 is not
+      # expected to work out of the box.
+      - 81voltd
+
+  # Development image: root on the USB serial console for bring-up.
+  - action: apt
+    description: Install sudo for the development tooling
+    recommends: false
+    packages:
+      - sudo
+
+  - action: run
+    description: Let the development user become root
+    chroot: true
+    script: ../scripts/setup-dev-root.sh
+
+  - action: run
+    description: File modes of the device overlay
+    chroot: true
+    script: fix-overlay-modes.sh
+
+  - action: run
+    description: The phone bridge's USB login console and journal (development images)
+    chroot: true
+    command: systemctl enable wildos-usb-bridge.service serial-getty@ttyGS0.service
+
+  # TODO (Stage 2): an a71-sensor-files service on the fajita
+  # pattern, copying the ADSP/sensor calibration off the phone's
+  # own partitions on first start, and enabling hexagonrpcd with
+  # it. The A71's firmware partitions span several UFS LUNs, so the
+  # fajita paths do not carry over.
+
+  # TODO (Stage 4): an a71-modem-files service on the fajita pattern
+  # (the modem's modem_pr tree through tqftpserv), if the modem
+  # experiment gets that far.
+
+  # The PMIC's RTC cannot be set from Linux: the clock comes back
+  # across power-offs from the RTC plus an offset saved after each
+  # time sync. Same Qualcomm behaviour as the 6T.
+  - action: run
+    description: The clock across power-offs (RTC offset)
+    chroot: true
+    command: systemctl enable wildos-rtc-offset.service wildos-rtc-offset-sync.path
+
+  - action: run
+    description: Keep Mobian's boot image hook and USB gadget off
+    chroot: true
+    script: no-boot-image-hook.sh

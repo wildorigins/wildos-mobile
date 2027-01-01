@@ -1,0 +1,19 @@
+# What the Samsung Galaxy A71 needs before the root filesystem is
+# mounted, with MODULES=list (conf.d/wildos-device.conf). Storage
+# (UFS and its Qualcomm PHY), I2C, pinctrl, regulators, interconnects,
+# the display clock controller, the PM6150 charger and the QG fuel
+# gauge are built into the kernel in the sm7150 config this port is
+# based on (defconfig + sm7150.config + kernel/sm7150's fragment,
+# which pins the charger and gauge built in); dependencies of the
+# modules below come along.
+# Root: LUKS on the UFS.
+dm_crypt
+# The disk unlock screen: the display (MSM DRM; the A71 device tree's
+# simple-framebuffer is the bring-up path until a panel driver
+# exists) and the touchscreen. The touchscreen entry is the in-tree
+# ST FTS driver (stmfts), the candidate for the A71's ST part —
+# the PR #44 device tree has no touchscreen node yet, so nothing
+# binds it today; it is listed so the module is in the initramfs
+# when the node lands.
+msm
+stmfts
