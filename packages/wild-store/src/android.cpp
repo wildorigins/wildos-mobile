@@ -14,6 +14,9 @@ namespace {
 const QString SETUP = QStringLiteral("/usr/libexec/wildos-android/setup");
 const QString GET_APP = QStringLiteral("/usr/libexec/wildos-android/get-app");
 const QString LAUNCH = QStringLiteral("/usr/libexec/wildos-android/launch");
+// The system's own updater adds and removes the extension that brings
+// Waydroid and the helpers above (wildos-mobile-update).
+const QString WILD_UPDATE = QStringLiteral("/usr/lib/wildos/update/wild-update");
 // The helpers' own exit codes: stopped through standard input, and
 // Android not there for what was asked.
 const int CANCELLED = 130;
@@ -75,7 +78,7 @@ QString Android::state() const
     if (!m_checked) {
         return QStringLiteral("checking");
     }
-    if (!m_waydroid) {
+    if (!m_waydroid && !m_extension) {
         return QStringLiteral("unavailable");
     }
     return m_ready ? QStringLiteral("ready") : QStringLiteral("absent");
@@ -114,28 +117,53 @@ QVariantMap Android::app(const QString &key) const
 
 void Android::refresh()
 {
-    if (m_status || !QFileInfo::exists(SETUP)) {
-        if (!m_status) {
-            m_checked = true;
-            m_waydroid = false;
-            bump();
-        }
+    if (m_status) {
+        return;
+    }
+    // With the extension merged, setup knows the rest. Without it, the
+    // updater says whether this release has one to add; a system whose
+    // updater does not know extensions (before the Android apps
+    // extension) answers with an error, and Android apps are unavailable.
+    const bool merged = QFileInfo::exists(SETUP);
+    if (!merged && !QFileInfo::exists(WILD_UPDATE)) {
+        m_checked = true;
+        m_waydroid = m_extension = false;
+        bump();
         return;
     }
     m_status = new QProcess(this);
-    connect(m_status, &QProcess::finished, this, [this] {
+    connect(m_status, &QProcess::finished, this, [this, merged](int code) {
         const QJsonObject s = QJsonDocument::fromJson(m_status->readAllStandardOutput()).object();
         m_status->deleteLater();
         m_status = nullptr;
         m_checked = true;
-        m_waydroid = s.value(QStringLiteral("waydroid")).toBool();
-        m_ready = s.value(QStringLiteral("ready")).toBool();
-        m_partial = s.value(QStringLiteral("partialBytes")).toInteger();
-        m_download = s.value(QStringLiteral("downloadBytes")).toInteger();
-        m_disk = s.value(QStringLiteral("diskBytes")).toInteger();
+        if (merged) {
+            m_waydroid = s.value(QStringLiteral("waydroid")).toBool();
+            m_extension = true;
+            m_ready = s.value(QStringLiteral("ready")).toBool();
+            m_partial = s.value(QStringLiteral("partialBytes")).toInteger();
+            m_download = s.value(QStringLiteral("downloadBytes")).toInteger();
+            m_disk = s.value(QStringLiteral("diskBytes")).toInteger();
+        } else {
+            m_waydroid = false;
+            m_ready = false;
+            m_extension = code == 0 && s.value(QStringLiteral("available")).toBool();
+            m_partial = s.value(QStringLiteral("partialBytes")).toInteger();
+            m_download = 0;
+            m_disk = 0;
+            // Asked again once the network is back: the Store refreshes on
+            // its own whenever it is shown.
+            if (code == 0 && !s.value(QStringLiteral("available")).isBool()) {
+                m_extension = true;
+            }
+        }
         bump();
     });
-    m_status->start(SETUP, {QStringLiteral("status")});
+    if (merged) {
+        m_status->start(SETUP, {QStringLiteral("status")});
+    } else {
+        m_status->start(WILD_UPDATE, {QStringLiteral("extension"), QStringLiteral("status"), QStringLiteral("android")});
+    }
 }
 
 QProcess *Android::startJob(const QString &program, const QStringList &args)
@@ -148,26 +176,61 @@ QProcess *Android::startJob(const QString &program, const QStringList &args)
 
 void Android::install()
 {
-    if (!m_job.isEmpty() || !m_waydroid || m_ready) {
+    if (!m_job.isEmpty() || (!m_waydroid && !m_extension) || m_ready) {
         return;
     }
     m_job = QStringLiteral("install");
     m_error.clear();
     m_progress = -1;
     m_detail = tr("Getting ready");
+    if (m_waydroid) {
+        startSetupInstall();
+        return;
+    }
+    m_phase = QStringLiteral("extension");
+    m_proc = startJob(QStringLiteral("pkexec"), {WILD_UPDATE, QStringLiteral("extension"), QStringLiteral("add"),
+                                                 QStringLiteral("android"), QStringLiteral("--stdin-cancel")});
+    connect(m_proc, &QProcess::readyReadStandardOutput, this, [this] { readProgress(m_proc, false); });
+    connect(m_proc, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+        if (status == QProcess::NormalExit && code == 0 && QFileInfo::exists(SETUP)) {
+            m_proc->deleteLater();
+            m_proc = nullptr;
+            m_waydroid = true;
+            startSetupInstall();
+            return;
+        }
+        finishJob(m_proc, code, status, true);
+    });
+    bump();
+}
+
+void Android::startSetupInstall()
+{
+    m_phase = QStringLiteral("images");
+    m_detail = tr("Getting ready");
     m_proc = startJob(QStringLiteral("pkexec"), {SETUP, QStringLiteral("install"), QStringLiteral("--stdin-cancel")});
     connect(m_proc, &QProcess::readyReadStandardOutput, this, [this] { readProgress(m_proc, false); });
     connect(m_proc, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
-        m_error = status == QProcess::NormalExit && (code == 0 || code == CANCELLED) ? QString() : failure(m_proc, code);
-        m_proc->deleteLater();
-        m_proc = nullptr;
-        m_job.clear();
-        m_detail.clear();
-        m_progress = -1;
-        bump();
-        refresh();
+        finishJob(m_proc, code, status, true);
     });
     bump();
+}
+
+void Android::finishJob(QProcess *proc, int code, QProcess::ExitStatus status, bool allowCancel)
+{
+    const bool ok = status == QProcess::NormalExit && (code == 0 || (allowCancel && code == CANCELLED));
+    m_error = ok ? QString() : failure(proc, code);
+    proc->deleteLater();
+    if (m_proc == proc) {
+        m_proc = nullptr;
+    }
+    m_job.clear();
+    m_phase.clear();
+    m_detail.clear();
+    m_progress = -1;
+    bump();
+    scanApps();
+    refresh();
 }
 
 void Android::cancel()
@@ -189,18 +252,38 @@ void Android::remove()
     m_error.clear();
     m_progress = -1;
     m_detail = tr("Stopping Android");
+    if (!QFileInfo::exists(SETUP)) {
+        startExtensionRemove();
+        return;
+    }
+    m_phase = QStringLiteral("images");
     m_proc = startJob(QStringLiteral("pkexec"), {SETUP, QStringLiteral("remove")});
     connect(m_proc, &QProcess::readyReadStandardOutput, this, [this] { readProgress(m_proc, false); });
     connect(m_proc, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
-        m_error = status == QProcess::NormalExit && code == 0 ? QString() : failure(m_proc, code);
-        m_proc->deleteLater();
-        m_proc = nullptr;
-        m_job.clear();
-        m_detail.clear();
         m_appErrors.clear();
-        bump();
-        scanApps();
-        refresh();
+        if (status == QProcess::NormalExit && code == 0) {
+            m_proc->deleteLater();
+            m_proc = nullptr;
+            startExtensionRemove();
+            return;
+        }
+        finishJob(m_proc, code, status, false);
+    });
+    bump();
+}
+
+void Android::startExtensionRemove()
+{
+    // Last, once Android and its images are gone: the extension takes
+    // Waydroid and setup itself off the system.
+    m_phase = QStringLiteral("extension");
+    m_detail = tr("Removing Android and its apps");
+    m_proc = startJob(QStringLiteral("pkexec"), {WILD_UPDATE, QStringLiteral("extension"), QStringLiteral("remove"),
+                                                 QStringLiteral("android")});
+    connect(m_proc, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+        m_waydroid = false;
+        m_ready = false;
+        finishJob(m_proc, code, status, false);
     });
     bump();
 }
@@ -271,6 +354,10 @@ void Android::readProgress(QProcess *proc, bool forApp)
         double progress = -1;
         if (stage == QLatin1String("check")) {
             text = tr("Getting ready");
+        } else if (stage == QLatin1String("merge")) {
+            text = tr("Adding Android to the system");
+        } else if (stage == QLatin1String("remove")) {
+            text = tr("Removing Android and its apps");
         } else if (stage == QLatin1String("download")) {
             text = total > 0 ? tr("Downloading, %1 of %2").arg(sizeText(done), sizeText(total)) : tr("Downloading");
             progress = fraction;

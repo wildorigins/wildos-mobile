@@ -16,4 +16,7 @@ PrivateNetwork=yes
 NoNewPrivileges=yes
 
 [Install]
-WantedBy=multi-user.target
+# power-profiles-daemon orders itself after multi-user.target, so a
+# multi-user.target want (which orders this before it) was a cycle and
+# systemd dropped this job at every boot. Same target as the daemon.
+WantedBy=graphical.target

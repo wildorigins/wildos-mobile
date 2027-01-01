@@ -1,0 +1,41 @@
+Source: libglibutil
+Standards-Version: 4.7.4
+Maintainer: Debian UBports Team <team+ubports@tracker.debian.org>
+Uploaders:
+ Jeremy Bícha <jbicha@ubuntu.com>,
+ Lucas Castro <lucas@gnuabordo.com.br>,
+Section: libs
+Build-Depends:
+ debhelper-compat (= 13),
+ libglib2.0-dev,
+Vcs-Browser: https://salsa.debian.org/ubports-team/libglibutil
+Vcs-Git: https://salsa.debian.org/ubports-team/libglibutil.git
+Homepage: https://github.com/sailfishos/libglibutil
+
+Package: libglibutil1
+Architecture: any
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+Breaks:
+ libglibutil,
+Replaces:
+ libglibutil,
+Provides:
+ libglibutil (= ${binary:Version}),
+Description: Library of glib utilities
+ The library is a bunch of reusable utilities on top of glib.
+ .
+ This package contains the library.
+
+Package: libglibutil-dev
+Architecture: any
+Section: libdevel
+Depends:
+ libglibutil1 (= ${binary:Version}),
+ libglib2.0-dev,
+ ${misc:Depends},
+Description: Library of glib utilities (dev fiiles)
+ The library is a bunch of reusable utilities on top of glib.
+ .
+ This package contains the development files.

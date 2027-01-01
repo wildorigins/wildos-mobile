@@ -21,5 +21,6 @@ Description: Android apps for Wild OS (Waydroid), an optional install
  and software rendering, kept across Waydroid's own upgrades, and the
  helpers the Store uses to download and remove Android and to get F-Droid
  and Aurora Store from F-Droid's signed repository. Never in the
- standard image: it reaches a phone only as the Android apps system
- extension, when the person turns Android apps on (docs/android-apps.md).
+ standard image: it reaches a phone only inside the Android apps system
+ extension (image/extensions/android.list), when the person gets Android
+ apps in the Store (docs/android-apps.md).

@@ -197,6 +197,9 @@ expect6 "6T: prepare with a good tree" 0 "prepared" prepare
 echo "other-boot $(date -Is)" > "$T/s6/start-pending"
 expect6 "6T: a start that never reached the bridge skips a boot" 1 "Skipping fingerprint this boot" prepare
 expect6 "6T: and the next boot tries again" 0 "prepared" prepare
+echo "other-boot $(date -Is)" > "$T/s6/start-pending"
+run6 cleanup >/dev/null
+expect6 "6T: a start cut short by an ordinary restart does not skip a boot" 0 "prepared" prepare
 echo x >> "$T/v6/root/vendor/bin/qseecomd"
 expect6 "6T: a tree that differs from its MANIFEST refuses" 1 "does not match its MANIFEST" prepare
 rm "$T/v6/MANIFEST"

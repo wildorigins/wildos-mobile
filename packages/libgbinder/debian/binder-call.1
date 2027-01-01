@@ -1,0 +1,106 @@
+.TH BINDER-CALL 1 "2026-05-07" "libgbinder" "User Commands"
+.SH NAME
+binder-call \- perform binder transactions from the command line
+.SH SYNOPSIS
+.B binder-call
+[\fIOPTION\fR...] \fINAME\fR \fICODE\fR [\fIVALUE1\fR [\fIVALUE2\fR ...]]
+[\fBreply\fR [\fITYPE1\fR [\fITYPE2\fR ...]]]
+.SH DESCRIPTION
+\fBbinder-call\fR sends a transaction to the binder service
+\fINAME\fR (registered with \fBservicemanager\fR).
+The transaction code \fICODE\fR must be (>= 1).
+.PP
+Optional \fIVALUE\fR arguments constitute the transaction data parcel.
+Values can be integers, floats, strings, structs, or vectors formatted
+according to the type descriptions below.
+By default, types are interpreted as HIDL; the \fB--aidl\fR switch enables
+AIDL semantics.
+.PP
+If the transaction expects a reply, the keyword \fBreply\fR is followed by
+a list of type specifiers that describe the reply parcel layout.
+The reply is printed in a human‑readable form.
+.PP
+The binder device can be selected with \fB--device\fR.
+A one‑way transaction (no reply) is used if \fB--oneway\fR is given.
+.SH OPTIONS
+.TP
+\fB\-d\fR, \fB--device\fR=\fIDEVICE\fR
+Binder device to use (default: \fI/dev/binder\fR).
+.TP
+\fB\-o\fR, \fB--oneway\fR
+Use a one‑way transaction (no reply expected).
+.TP
+\fB\-a\fR, \fB--aidl\fR
+Treat argument and reply types as AIDL instead of HIDL.
+.TP
+\fB\-v\fR, \fB--verbose\fR
+Enable verbose output.
+.TP
+\fB\-q\fR, \fB--quiet\fR
+Suppress non‑error messages.
+.TP
+\fB\-h\fR, \fB--help\fR
+Show help options.
+.SH "ARGUMENT FORMAT"
+Values before \fBreply\fR may be written as:
+.PP
+.RS
+\fB[0\-9]*:8\fR	8‑bit integer
+.br
+\fB[0\-9]*\fR	32‑bit integer
+.br
+\fB[0\-9]*L\fR	64‑bit integer
+.br
+\fB[0\-9]*.[0\-9]*\fR	32‑bit float
+.br
+\fB[0\-9]*.[0\-9]*L\fR	64‑bit double
+.br
+\fB"[^"]*"\fR	8‑bit AIDL string
+.br
+\fB"[^"]*"u\fR	UTF‑16 AIDL string
+.br
+\fB"[^"]*"h\fR	8‑bit HIDL string
+.br
+\fB{ V1 V2 ... VN }\fR	struct containing the given values
+.br
+\fB[ V1 V2 ... VN ]\fR	vector of length N (all values must share the same type)
+.RE
+.PP
+Reply type specifiers after \fBreply\fR are:
+.PP
+.RS
+\fBi8\fR	8‑bit integer
+.br
+\fBi32\fR	32‑bit integer
+.br
+\fBi64\fR	64‑bit integer
+.br
+\fBs8\fR	8‑bit AIDL string
+.br
+\fBs16\fR	UTF‑16 AIDL string
+.br
+\fBhstr\fR	8‑bit HIDL string
+.br
+\fBf\fR or \fBfloat\fR	32‑bit float
+.br
+\fBd\fR or \fBdouble\fR	64‑bit double
+.br
+\fB[ TYPE ]\fR	vector of \fITYPE\fR
+.br
+\fB{ TYPE1 TYPE2 ... }\fR	struct with the given member types
+.RE
+.SH EXAMPLE
+Call the \fBgetSensorsList\fR method (transaction code 1) on the HIDL
+sensors service and decode the returned vector of sensor structs:
+.PP
+.EX
+binder-call -d /dev/hwbinder \(rs
+  android.hardware.sensors@1.0::ISensors/default 1 \(rs
+  reply i32 "[ { i32 i32 hstr hstr i32 i32 hstr f f f i32 i32 i32 hstr i32 i32 } ]"
+.EE
+.SH SEE ALSO
+.BR binder-list (1),
+.BR binder-ping (1),
+.BR binder-bridge (1)
+.PP
+Project repository: \fIhttps://github.com/mer-hybris/libgbinder\fR

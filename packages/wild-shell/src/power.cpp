@@ -1110,8 +1110,9 @@ QString Power::suspendBlocker() const
         return QStringLiteral("playing");
     }
     // Night maintenance (updates, fstrim) runs only on mains power and needs
-    // the phone awake for it; on the charger staying awake costs nothing.
-    if (!m_system->onBattery() && !m_settings.value("power/suspendOnCharger", false).toBool()) {
+    // the phone awake for it; on a charger that keeps up staying awake costs
+    // nothing. Plugged in but still discharging sleeps as on battery.
+    if (m_system->chargerKeepsUp() && !m_settings.value("power/suspendOnCharger", false).toBool()) {
         return QStringLiteral("external power");
     }
     return {};

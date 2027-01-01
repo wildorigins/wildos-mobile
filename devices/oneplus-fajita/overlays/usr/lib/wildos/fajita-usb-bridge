@@ -3,7 +3,7 @@
 # system. The initramfs set them up (scripts/init-top/wildos-usb-console)
 # and they stay bound across the switch to the real root: this only builds
 # them if they are missing (a start without that initramfs). The first port
-# gets a login console (serial-getty@ttyGS0, enabled in the image: the
+# gets a login console (serial-getty@ttyGS0, started below: the
 # phone's user, sudo with the development PIN, as on the emulator's serial
 # console); the second streams the journal, so the PC sees every warning
 # and crash as it happens (devices/google-oriole/bringup/login.ps1 and
@@ -35,4 +35,7 @@ fi
 log=/dev/ttyGS$(cat "$G/functions/acm.log/port_num")
 i=0
 while [ ! -c "$log" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+# Not enabled in the image: without the flag the port never appears and the
+# start would wait 90 s for it.
+systemctl start --no-block "serial-getty@ttyGS$(cat "$G/functions/acm.shell/port_num").service"
 exec journalctl -b -f -o short-monotonic --no-pager > "$log"

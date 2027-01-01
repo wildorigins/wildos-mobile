@@ -1,0 +1,4 @@
+fix_desktop_files.patch
+add_documentation_key_to_service.patch
+enable_nftables.patch
+wildos-arm64-only-without-compat.patch

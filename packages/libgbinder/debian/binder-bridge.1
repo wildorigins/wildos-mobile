@@ -1,0 +1,38 @@
+.TH BINDER-BRIDGE 1 "2026-05-07" "libgbinder" "User Commands"
+.SH NAME
+binder-bridge \- forward binder transactions between two devices
+.SH SYNOPSIS
+.B binder-bridge
+[\fIOPTION\fR...] \fISRC\fR \fIDST\fR \fINAME\fR [\fIIFACES\fR...]
+.SH DESCRIPTION
+\fBbinder-bridge\fR connects two binder devices, forwarding service calls from
+the source device \fISRC\fR to the destination device \fIDST\fR for the service
+registered as \fINAME\fR.
+.PP
+Optional \fIIFACES\fR arguments specify interface names; they are required
+for direct-name services (e.g., AIDL).
+.PP
+The \fB--source\fR option allows advertising a different name on the source side.
+.SH OPTIONS
+.TP
+\fB\-s\fR, \fB--source\fR=\fINAME\fR
+Register \fINAME\fR on the source device instead of the supplied \fINAME\fR.
+.TP
+\fB\-v\fR, \fB--verbose\fR
+Enable verbose output.
+.TP
+\fB\-q\fR, \fB--quiet\fR
+Suppress non‑error messages.
+.TP
+\fB\-h\fR, \fB--help\fR
+Show help options.
+.SH EXAMPLE
+Forward the sensors service between two binder devices:
+.PP
+  binder-bridge /dev/binder /dev/hwbinder android.hardware.sensors@1.0::ISensors/default
+.SH SEE ALSO
+.BR binder-call (1),
+.BR binder-list (1),
+.BR binder-ping (1)
+.PP
+Project repository: \fIhttps://github.com/mer-hybris/libgbinder\fR

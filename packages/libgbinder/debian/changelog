@@ -1,0 +1,85 @@
+libgbinder (1.1.56-1+wildos1) trixie; urgency=medium
+
+  * Wild OS: Debian's 1.1.56-1 from sid built for trixie, which does not have
+    it, for the Android apps system extension (docs/android-apps.md).
+
+ -- Wild OS <dev@wildos.invalid>  Sat, 19 Dec 2026 16:00:00 +0000
+
+libgbinder (1.1.56-1) unstable; urgency=medium
+
+  * New upstream release
+  * Re-enable parallel building
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Mon, 07 Dec 2026 21:27:08 +0100
+
+libgbinder (1.1.55-4) unstable; urgency=medium
+
+  * Revert "Re-enable parallel building" since it's still broken
+    on Ubuntu 24.04 LTS
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Sun, 22 Nov 2026 20:41:34 +0100
+
+libgbinder (1.1.55-3) unstable; urgency=medium
+
+  * Re-enable parallel building
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Sun, 22 Nov 2026 20:15:34 +0100
+
+libgbinder (1.1.55-1) unstable; urgency=medium
+
+  * New upstream release
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Sun, 22 Nov 2026 10:47:36 +0100
+
+libgbinder (1.1.54-3) unstable; urgency=medium
+
+  * Disable parallel running of several dh commands
+    to fix build failure seen on Ubuntu 24.04 LTS
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Fri, 30 Oct 2026 14:57:37 +0100
+
+libgbinder (1.1.54-2) unstable; urgency=medium
+
+  [ Jeremy Bícha ]
+  * Add versioned Provides for old libgbinder name
+
+  [ Helmut Grohne ]
+  * Override dh_auto_build to fix multiple cross-building and package
+    (Closes: #1150711)
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Tue, 13 Oct 2026 22:19:24 +0200
+
+libgbinder (1.1.54-1) unstable; urgency=medium
+
+  * New upstream release
+  * Add debian/libgbinder1.docs to install README
+  * Install /etc/gbinder.d/
+  * Update minimum libglibutil
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Wed, 07 Oct 2026 19:41:47 +0200
+
+libgbinder (1.1.53-1) unstable; urgency=medium
+
+  * New upstream release
+  * Adopt for the Debian UBports Team (Closes: #1142242)
+  * debian/copyright: remove unnecessary Files-Excluded: debian
+  * Remove unnecessary direct library Depends handled by dh_shlibdeps
+  * Update debian/rules for upstream buildsystem change
+  * Update debian/libgbinder1.symbols
+  * Use DEB_CFLAGS_MAINT_APPEND instead of patching Makefiles
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Tue, 06 Oct 2026 20:36:29 +0200
+
+libgbinder (1.1.45+ds-2) unstable; urgency=medium
+
+  * d/control: add libgbinder as a Breaks & Replaces,
+  * This is the name of an upstream package that conflicts with libgbinder1
+  * Closes: #1137188
+
+ -- Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>  Wed, 20 May 2026 21:32:41 +0330
+
+libgbinder (1.1.45+ds-1) unstable; urgency=medium
+
+  * Initial release (Closes: #1134868)
+
+ -- Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>  Sat, 25 Apr 2026 07:59:34 +0330

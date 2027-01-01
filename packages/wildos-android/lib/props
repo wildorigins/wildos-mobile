@@ -3,14 +3,16 @@
 # `waydroid upgrade` write their own GPU properties back, so they are set
 # here every time rather than once.
 #
-# The GPU: the container's own Mesa does not know the Pixel 6's Mali-G78,
-# and without it SurfaceFlinger aborted ("output buffer not gpu writeable").
-# gpu-patch makes a copy of that Mesa that does, which Waydroid's vendor
-# overlay lays over the image's own; tile CRCs stay off, as on the host,
-# since they corrupt rendering on this GPU. Everything was drawn by the CPU
-# (SwiftShader) before, and Android apps felt slow (2026-11-28).
-# /etc/wildos/android-software-render goes back to that, and so does a
-# Mesa the patch does not fit.
+# The GPU, by the phone's GPU driver:
+# - msm (the OnePlus 6T's Adreno 630): the container's own Mesa drives it
+#   as it is (freedreno).
+# - panfrost (the Pixel 6's Mali-G78): the container's Mesa does not know
+#   it, and SurfaceFlinger aborted ("output buffer not gpu writeable").
+#   gpu-patch makes a copy of that Mesa that does, which Waydroid's vendor
+#   overlay lays over the image's own; tile CRCs stay off, as on the host,
+#   since they corrupt rendering on this GPU.
+# Anything else, a Mesa the patch does not fit, or
+# /etc/wildos/android-software-render draws with the CPU (SwiftShader).
 set -eu
 p=/var/lib/waydroid/waydroid_base.prop
 [ -f "$p" ] || exit 0
@@ -18,8 +20,15 @@ img=/var/lib/waydroid/images/vendor.img
 lib=/var/lib/waydroid/overlay/vendor/lib64/libgallium_dri.so
 stamp=$lib.from
 
+driver=$(basename "$(readlink -f /sys/class/drm/renderD128/device/driver 2>/dev/null)" 2>/dev/null || true)
+
 gpu=false
-if [ ! -e /etc/wildos/android-software-render ] && [ -f "$img" ]; then
+if [ -e /etc/wildos/android-software-render ] || [ ! -f "$img" ]; then
+    rm -f "$lib" "$stamp"
+elif [ "$driver" = msm ] || [ "$driver" = msm_dpu ] || [ "$driver" = msm_drm ]; then
+    rm -f "$lib" "$stamp"
+    gpu=true
+elif [ "$driver" = panfrost ]; then
     # Made again only when the image changes (an Android update).
     want=$(stat -c '%s %Y' "$img")
     if [ -f "$lib" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$want" ]; then
@@ -47,7 +56,9 @@ if $gpu; then
         echo ro.hardware.egl=mesa
         echo gralloc.gbm.device=/dev/dri/renderD128
         # PAN_MESA_DEBUG=nocrc, as Mesa reads options on Android.
-        echo debug.mesa.pan.mesa.debug=nocrc
+        if [ "$driver" = panfrost ]; then
+            echo debug.mesa.pan.mesa.debug=nocrc
+        fi
     } >> "$p"
 else
     rm -f "$lib" "$stamp"
@@ -55,10 +66,11 @@ else
     echo ro.hardware.egl=swiftshader >> "$p"
 fi
 
-# The Pixel 6's own Android density, so Android apps are the size they are
-# on Android: 411 dp across. Left alone, Android worked out 540 (320 dp),
-# everything a third too big. Waydroid takes it from the host's getprop or
-# GRID_UNIT_PX, neither of which this phone has.
+# Android's own density on both phones, 420 (the Pixel 6's, and OxygenOS's
+# default on the 6T), so Android apps are the size they are on Android:
+# 411 dp across. Left alone, Android worked out 540 (320 dp), everything a
+# third too big. Waydroid takes it from the host's getprop or GRID_UNIT_PX,
+# neither of which these phones have.
 sed -i '/^ro.sf.lcd_density=/d' "$p"
 echo ro.sf.lcd_density=420 >> "$p"
 

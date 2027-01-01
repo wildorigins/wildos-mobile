@@ -9,15 +9,18 @@
 
 // Android apps in the Store (docs/android-apps.md): Android itself
 // (Waydroid's container and its images) and the two app stores offered
-// inside it, F-Droid and Aurora Store. Everything goes through
-// wildos-android's helpers: setup (status, and install and remove through
-// pkexec) and get-app, both of which report progress as JSON lines and
-// stop when their standard input closes.
+// inside it, F-Droid and Aurora Store. Getting Android is two steps: the
+// Android apps system extension, which brings Waydroid and wildos-android's
+// helpers (wild-update extension add, through pkexec), then Android's
+// images (setup install, through pkexec). Removing goes the other way.
+// Every helper reports progress as JSON lines and stops when its standard
+// input closes.
 class Android : public QObject
 {
     Q_OBJECT
-    // checking: not known yet; unavailable: this system has no Waydroid
-    // (or no wildos-android); absent; installing; ready; removing.
+    // checking: not known yet; unavailable: no Android apps extension for
+    // this release (or a system too old to add one); absent; installing;
+    // ready; removing.
     Q_PROPERTY(QString state READ state NOTIFY changed)
     // 0 to 1 while a download says how far it is, otherwise -1.
     Q_PROPERTY(double progress READ progress NOTIFY changed)
@@ -66,6 +69,9 @@ private:
     static const QList<AppInfo> &apps();
 
     QProcess *startJob(const QString &program, const QStringList &args);
+    void startSetupInstall();
+    void startExtensionRemove();
+    void finishJob(QProcess *proc, int code, QProcess::ExitStatus status, bool allowCancel);
     void readProgress(QProcess *proc, bool forApp);
     QString failure(QProcess *proc, int code) const;
     void scanApps();
@@ -73,7 +79,9 @@ private:
     void bump();
 
     bool m_checked = false;
-    bool m_waydroid = false;
+    bool m_waydroid = false; // the extension is merged: setup is there
+    bool m_extension = false; // it can be added from the update server
+    QString m_phase; // extension or images, while installing; images or extension, removing
     bool m_ready = false;
     QString m_job; // install or remove, while one runs
     double m_progress = -1;

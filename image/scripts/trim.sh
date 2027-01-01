@@ -51,7 +51,8 @@ fi
 # The locales the phone offers, generated instead of shipped precompiled.
 if [ -f /etc/locale.gen ]; then
     sed -i 's/^# *\(en_GB.UTF-8 UTF-8\)/\1/; s/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
-    locale-gen
+    # It rebuilds every language, so only when one of these two is missing.
+    [ "$(locale -a | grep -cE '^en_(GB|US)\.utf8$')" = 2 ] || locale-gen
 fi
 
 # Packages unpacked before wildos-mobile-performance's dpkg filter still

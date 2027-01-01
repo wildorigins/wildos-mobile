@@ -1,0 +1,6 @@
+Version: 5
+Template: Github
+Owner: waydroid
+Project: gbinder-python
+Dversion-Mangle: auto
+Repacksuffix: +ds

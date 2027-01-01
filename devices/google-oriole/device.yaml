@@ -75,4 +75,4 @@ actions:
   - action: run
     description: The phone bridge's USB login console and journal (development images)
     chroot: true
-    command: systemctl enable wildos-usb-bridge.service serial-getty@ttyGS0.service
+    command: systemctl enable wildos-usb-bridge.service

@@ -9,11 +9,13 @@
 # once the copy is made.
 #
 #   oriole-firmware [--dest DIR] [--force]
-import argparse, os, shutil, struct, subprocess, sys, tempfile
+import argparse, hashlib, os, shutil, struct, subprocess, sys, tempfile
 
 SUPER = "/dev/disk/by-partlabel/super"
 DEST = "/var/lib/wildos/firmware"
-MARK = ".oriole-firmware"
+# Counted up when the copy itself was wrong, so phones that have an older
+# mark copy once more. The service's condition names the same file.
+MARK = ".oriole-firmware-2"
 # As firmware-wildos-oriole had them (pixel6-mainline-nura's list), and the
 # cs35l41 files under the names that driver asks for.
 FILES = ["aoc.bin", "fw_bcmdhd.bin", "fw_bcmdhd.map", "bcmdhd.cal", "bcmdhd_clm.blob",
@@ -33,37 +35,126 @@ def log(msg):
     print(f"oriole-firmware: {msg}", file=sys.stderr, flush=True)
 
 
-def vendor_extents(dev):
-    """The vendor partition's (start sector, sectors) in super, read from
-    its liblp metadata: the slot with extents, a first."""
+def vendor_candidates(dev):
+    """Every vendor partition super describes, as (label, [(start sector,
+    sectors)]). Android keeps one liblp table per slot. An update writes only
+    the new slot's, and may reuse the blocks the old slot's vendor lay in, so
+    the first table can describe a partition that is no longer there."""
     with open(dev, "rb") as f:
         f.seek(4096)
         g = f.read(4096)
         if struct.unpack_from("<I", g, 0)[0] != 0x616C4467:
             raise SystemExit("super has no liblp geometry")
-        max_size = struct.unpack_from("<I", g, 40)[0]
+        max_size, slots = struct.unpack_from("<II", g, 40)
         f.seek(3 * 4096)
-        m = f.read(max_size)
-    if struct.unpack_from("<I", m, 0)[0] != 0x414C5030:
-        raise SystemExit("super has no liblp metadata")
-    hsize = struct.unpack_from("<I", m, 8)[0]
-    parts, exts = (struct.unpack_from("<III", m, 80 + 12 * i) for i in range(2))
+        tables = [f.read(max_size) for _ in range(slots)]
+    out = []
+    for slot, m in enumerate(tables):
+        if len(m) < 256 or struct.unpack_from("<I", m, 0)[0] != 0x414C5030:
+            continue
+        hsize = struct.unpack_from("<I", m, 8)[0]
+        tsize = struct.unpack_from("<I", m, 44)[0]
+        if hashlib.sha256(m[hsize:hsize + tsize]).digest() != m[48:80]:
+            log(f"table {slot} in super is damaged")
+            continue
+        parts, exts = (struct.unpack_from("<III", m, 80 + 12 * i) for i in range(2))
 
-    def entry(d, i):
-        return m[hsize + d[0] + i * d[2]: hsize + d[0] + (i + 1) * d[2]]
-    extents = [struct.unpack_from("<QIQI", entry(exts, i)) for i in range(exts[1])]
-    found = {}
-    for i in range(parts[1]):
-        e = entry(parts, i)
-        name = e[:36].split(b"\0")[0].decode()
-        first, count = struct.unpack_from("<II", e, 40)
-        # Linear extents only (target type 0): (sectors, physical sector).
-        found[name] = [(extents[j][2], extents[j][0]) for j in range(first, first + count)
-                       if extents[j][1] == 0]
-    for name in ("vendor_a", "vendor_b"):
-        if found.get(name):
-            return name, found[name]
-    raise SystemExit("no vendor partition in super")
+        def entry(d, i):
+            return m[hsize + d[0] + i * d[2]: hsize + d[0] + (i + 1) * d[2]]
+        extents = [struct.unpack_from("<QIQI", entry(exts, i)) for i in range(exts[1])]
+        for i in range(parts[1]):
+            e = entry(parts, i)
+            name = e[:36].split(b"\0")[0].decode()
+            first, count = struct.unpack_from("<II", e, 40)
+            # Linear extents only (target type 0): (physical sector, sectors).
+            found = [(x[2], x[0]) for x in extents[first:first + count] if x[1] == 0]
+            if name in ("vendor_a", "vendor_b") and found and found not in [c[1] for c in out]:
+                out.append((f"{name} (table {slot})", found))
+    if not out:
+        raise SystemExit("no vendor partition in super")
+    return out
+
+
+def vendor_build(mnt):
+    """(build time, build id) of a mounted vendor partition."""
+    when, build = 0, ""
+    try:
+        with open(os.path.join(mnt, "build.prop"), errors="replace") as f:
+            for line in f:
+                key, _, value = line.strip().partition("=")
+                if key == "ro.vendor.build.date.utc" and value.isdigit():
+                    when = int(value)
+                elif key == "ro.vendor.build.id":
+                    build = value
+    except OSError:
+        pass
+    return when, build
+
+
+def copy_firmware(name, mnt, dest):
+    """Copies what the drivers load into dest, and returns how many of FILES
+    were there."""
+    os.makedirs(dest, exist_ok=True)
+    copied = 0
+    for src, dst in [(f, f) for f in FILES] + list(RENAMES.items()):
+        s = os.path.join(mnt, "firmware", src)
+        if not os.path.isfile(s):
+            log(f"{name} has no firmware/{src}")
+            continue
+        d = os.path.join(dest, dst)
+        os.makedirs(os.path.dirname(d), exist_ok=True)
+        shutil.copyfile(s, d + ".new")
+        os.replace(d + ".new", d)
+        copied += src in FILES
+    for reg in SENSORS:
+        s = os.path.join(mnt, "etc/sensors/registry", reg)
+        if os.path.isfile(s):
+            d = os.path.join(dest, "oriole-sensors", os.path.basename(reg))
+            os.makedirs(os.path.dirname(d), exist_ok=True)
+            shutil.copyfile(s, d)
+    return copied
+
+
+class Vendor:
+    """A vendor partition, mounted read-only for as long as the block runs."""
+    dm = "oriole-vendor"
+
+    def __init__(self, extents):
+        self.extents = extents
+
+    def __enter__(self):
+        table, pos = [], 0
+        for start, sectors in self.extents:
+            table.append(f"{pos} {sectors} linear {os.path.realpath(SUPER)} {start}")
+            pos += sectors
+        self.unmap()
+        subprocess.run(["dmsetup", "create", "--readonly", "--noudevsync", self.dm],
+                       input="\n".join(table) + "\n", text=True, check=True)
+        self.mnt = tempfile.mkdtemp(prefix="oriole-vendor-", dir="/run")
+        try:
+            # devtmpfs makes /dev/dm-N whether udev runs yet or not.
+            minor = subprocess.run(["dmsetup", "info", "-c", "--noheadings", "-o", "minor", self.dm],
+                                   capture_output=True, text=True, check=True).stdout.strip()
+            errors = []
+            for fs, opts in (("ext4", "ro,noload"), ("erofs", "ro")):
+                m = subprocess.run(["mount", "-t", fs, "-o", opts, f"/dev/dm-{minor}", self.mnt],
+                                   capture_output=True, text=True)
+                if m.returncode == 0:
+                    return self.mnt
+                errors.append(m.stderr.strip())
+            raise OSError("; ".join(errors))
+        except BaseException:
+            os.rmdir(self.mnt)
+            self.unmap()
+            raise
+
+    def __exit__(self, *exc):
+        subprocess.run(["umount", self.mnt])
+        os.rmdir(self.mnt)
+        self.unmap()
+
+    def unmap(self):
+        subprocess.run(["dmsetup", "remove", "--noudevsync", self.dm], capture_output=True)
 
 
 def main():
@@ -73,58 +164,34 @@ def main():
     args = ap.parse_args()
     if os.path.exists(os.path.join(args.dest, MARK)) and not args.force:
         return
-    name, extents = vendor_extents(SUPER)
-    table, pos = [], 0
-    for start, sectors in extents:
-        table.append(f"{pos} {sectors} linear {os.path.realpath(SUPER)} {start}")
-        pos += sectors
-    dm = "oriole-vendor"
-    subprocess.run(["dmsetup", "remove", "--noudevsync", dm], capture_output=True)
-    subprocess.run(["dmsetup", "create", "--readonly", "--noudevsync", dm],
-                   input="\n".join(table) + "\n", text=True, check=True)
-    # devtmpfs makes /dev/dm-N whether udev runs yet or not.
-    minor = subprocess.run(["dmsetup", "info", "-c", "--noheadings", "-o", "minor", dm],
-                           capture_output=True, text=True, check=True).stdout.strip()
-    mnt = tempfile.mkdtemp(prefix="oriole-vendor-", dir="/run")
-    try:
-        subprocess.run(["mount", "-t", "ext4", "-o", "ro,noload", f"/dev/dm-{minor}", mnt], check=True)
+    usable = []
+    for name, extents in vendor_candidates(SUPER):
         try:
-            os.makedirs(args.dest, exist_ok=True)
-            copied = 0
-            for src, dst in [(f, f) for f in FILES] + list(RENAMES.items()):
-                s = os.path.join(mnt, "firmware", src)
-                if not os.path.isfile(s):
-                    log(f"{name} has no firmware/{src}")
-                    continue
-                d = os.path.join(args.dest, dst)
-                os.makedirs(os.path.dirname(d), exist_ok=True)
-                shutil.copyfile(s, d + ".new")
-                os.replace(d + ".new", d)
-                copied += 1
-            for reg in SENSORS:
-                s = os.path.join(mnt, "etc/sensors/registry", reg)
-                if os.path.isfile(s):
-                    d = os.path.join(args.dest, "oriole-sensors", os.path.basename(reg))
-                    os.makedirs(os.path.dirname(d), exist_ok=True)
-                    shutil.copyfile(s, d)
-            build = ""
-            try:
-                with open(os.path.join(mnt, "build.prop"), errors="replace") as f:
-                    for line in f:
-                        if line.startswith("ro.vendor.build.id="):
-                            build = line.split("=", 1)[1].strip()
-            except OSError:
-                pass
-        finally:
-            subprocess.run(["umount", mnt])
-    finally:
-        os.rmdir(mnt)
-        subprocess.run(["dmsetup", "remove", "--noudevsync", dm], capture_output=True)
-    if copied < len(FILES):
-        raise SystemExit(f"only {copied} firmware files in {name}; not marking the copy done")
-    with open(os.path.join(args.dest, MARK), "w") as f:
-        f.write(f"{name} {build}\n")
-    log(f"copied {copied} files from {name} ({build or 'unknown build'})")
+            with Vendor(extents) as mnt:
+                have = sum(os.path.isfile(os.path.join(mnt, "firmware", f)) for f in FILES)
+                when, build = vendor_build(mnt)
+        except (OSError, subprocess.CalledProcessError) as e:
+            log(f"{name} does not open: {e}")
+            continue
+        log(f"{name}: {build or 'unknown build'}, {have} of {len(FILES)} files")
+        usable.append((have, when, name, extents, build))
+    # The newest one that has everything; a tie goes to the first table.
+    usable.sort(key=lambda u: u[:2], reverse=True)
+    for _, _, name, extents, build in usable:
+        try:
+            with Vendor(extents) as mnt:
+                copied = copy_firmware(name, mnt, args.dest)
+        except (OSError, subprocess.CalledProcessError) as e:
+            log(f"{name} could not be copied: {e}")
+            continue
+        if copied < len(FILES):
+            raise SystemExit(f"only {copied} of {len(FILES)} firmware files in {name}; not marking the copy done")
+        with open(os.path.join(args.dest, MARK), "w") as f:
+            f.write(f"{name} {build}\n")
+        log(f"copied the firmware from {name} ({build or 'unknown build'})")
+        return
+    raise SystemExit("no vendor partition in super could be read")
 
 
-main()
+if __name__ == "__main__":
+    main()

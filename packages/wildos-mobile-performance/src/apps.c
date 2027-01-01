@@ -10,11 +10,13 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 struct app apps[MAX_APPS];
@@ -126,6 +128,16 @@ static void set_cpu(struct app *a, int weight, int uclamp_max)
     }
 }
 
+// The floor of the app on screen: all of a big core while it opens, since
+// that is one thread's work and the clock would otherwise climb during it.
+static void set_floor(struct app *a)
+{
+    char v[16];
+    snprintf(v, sizeof v, "%d", a->launch_until ? 100 : boost_on ? cfg.boost_uclamp_min : 0);
+    if (have_uclamp)
+        cg_write(a, "cpu.uclamp.min", v);
+}
+
 void apps_clear(void)
 {
     for (int i = 0; i < MAX_APPS; i++) {
@@ -225,6 +237,8 @@ int64_t apps_apply(void)
                 set_freeze(a, false);
                 set_cpu(a, cfg.fg_weight, 100);
                 a->fg_since = now;
+                if (a->state == APP_NEW)
+                    a->launch_until = now + cfg.launch_boost_ms;
             } else if (want == APP_KEEP) {
                 set_freeze(a, false);
                 set_cpu(a, cfg.keep_weight, 100);
@@ -233,13 +247,21 @@ int64_t apps_apply(void)
                 a->bg_since = now;
             }
             a->state = want;
-            if (want == APP_FG && boost_on && have_uclamp) {
-                char v[16];
-                snprintf(v, sizeof v, "%d", cfg.boost_uclamp_min);
-                cg_write(a, "cpu.uclamp.min", v);
+            if (want == APP_FG) {
+                set_floor(a);
+            } else {
+                a->launch_until = 0;
+                if (have_uclamp)
+                    cg_write(a, "cpu.uclamp.min", "0");
             }
         }
         if (a->state == APP_FG) {
+            if (a->launch_until && a->launch_until <= now) {
+                a->launch_until = 0;
+                set_floor(a);
+            } else if (a->launch_until && (!next || a->launch_until < next)) {
+                next = a->launch_until;
+            }
             set_oom_adj(a, 0);
             if (!a->sampled) {
                 int64_t due = a->fg_since + 3000;
@@ -309,7 +331,7 @@ void apps_boost(bool on)
         boost_write(boost_paths[i], v);
     for (int i = 0; i < MAX_APPS; i++)
         if (apps[i].used && apps[i].state == APP_FG)
-            cg_write(&apps[i], "cpu.uclamp.min", v);
+            set_floor(&apps[i]);
 }
 
 static bool listed(const char *comm, char list[][64], int n, int *index)
@@ -338,6 +360,23 @@ static void remember_cgroup(int pid)
             return;
     if (n_boost_paths < MAX_BOOST)
         snprintf(boost_paths[n_boost_paths++], sizeof boost_paths[0], "%s", dir);
+}
+
+// The lowest real-time priority, for the main thread alone and not for what
+// it starts. The kernel would also run a real-time task at full clock speed
+// whenever it wakes; a floor of 0 leaves that to the touch boost.
+static int set_realtime(int pid)
+{
+    struct {
+        uint32_t size, policy;
+        uint64_t flags;
+        int32_t nice;
+        uint32_t priority;
+        uint64_t runtime, deadline, period;
+        uint32_t util_min, util_max;
+    } attr = {.size = sizeof attr, .policy = SCHED_RR, .priority = 1};
+    attr.flags = 0x01 /* RESET_ON_FORK */ | (have_uclamp ? 0x20 /* UTIL_CLAMP_MIN */ : 0);
+    return (int)syscall(SYS_sched_setattr, pid, &attr, 0);
 }
 
 // The compositor and the shell draw every frame the user sees: they run at
@@ -379,6 +418,8 @@ void processes_tune(void)
                 closedir(t);
             tuned = true;
         }
+        if (listed(comm, cfg.realtime, cfg.n_realtime, NULL) && set_realtime(pid) != 0)
+            log_warn("real-time priority for %s: %m", comm);
         if (listed(comm, cfg.protect, cfg.n_protect, NULL)) {
             snprintf(path, sizeof path, "/proc/%d/oom_score_adj", pid);
             write_file(path, "-800");

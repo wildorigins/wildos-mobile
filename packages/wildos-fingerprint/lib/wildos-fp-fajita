@@ -527,8 +527,10 @@ stop_unit() {
   say "the runner did not stop in 25 s"
 }
 
+# Runs after every stop. A phone that was reset never gets here, so a restart
+# in the middle of the start does not cost the next boot its fingerprint.
 cleanup() {
-  rm -f "$UIDIR/state.json" "$UIDIR/state.json.new" "$NSPID"
+  rm -f "$UIDIR/state.json" "$UIDIR/state.json.new" "$NSPID" "$PENDING"
 }
 
 case ${1:-} in

@@ -182,6 +182,7 @@ void System::applyBattery(const QVariantMap &p)
     if (p.contains("State")) {
         const uint state = p.value("State").toUInt();
         m_charging = state == 1 || state == 4; // charging, fully charged
+        m_batteryState = state;
     }
     emit batteryChanged();
 }

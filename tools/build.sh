@@ -27,6 +27,8 @@ Commands:
   container     Build the build container image (runs on the host)
   image         Build a bootable image for --device
   packages      Build our Debian packages from packages/
+  extension     Build the system extensions (image/extensions/) for the
+                release --version (default: the newest built) and sign them
   run           Boot the built image in QEMU in a window
   test-boot     Boot the image headless and check it reaches the lock screen
   lint          Check shell scripts, recipes and CI files
@@ -106,6 +108,14 @@ pick_engine() {
     fi
 }
 
+# Key folders are named from the repository, or by their full path.
+key_dir() {
+    case "$1" in
+        /*) printf '%s' "$1" ;;
+        *) printf '%s' "$REPO_ROOT/$1" ;;
+    esac
+}
+
 # Re-run this script inside the build container with the same arguments.
 run_in_container() {
     pick_engine
@@ -113,11 +123,22 @@ run_in_container() {
         || die "build container '$CONTAINER_IMAGE' missing; run: tools/build.sh container"
 
     local args=(run --rm -i -v "$REPO_ROOT:/src" -w /src -e WILDOS_IN_CONTAINER=1)
+    # A git worktree keeps its git data in the main checkout; the container
+    # reads file modes from it, so it is there too, read only.
+    if [ -f "$REPO_ROOT/.git" ]; then
+        local gitdir
+        gitdir="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir)"
+        args+=(-v "$gitdir:$gitdir:ro")
+    fi
     [ -n "${WILDOS_JOBS:-}" ] && args+=(-e "WILDOS_JOBS=$WILDOS_JOBS")
     local kv
-    for kv in WILDOS_UPDATE_KEYS WILDOS_KEYRING_KEYS; do
+    for kv in WILDOS_UPDATE_KEYS WILDOS_KEYRING_KEYS WILDOS_DEV_IMAGE; do
         [ -n "${!kv:-}" ] && args+=(-e "$kv=${!kv}")
     done
+    # A worktree uses the main checkout's keys by their full path, read only.
+    case "${WILDOS_UPDATE_KEYS:-}" in
+        /*) args+=(-v "$WILDOS_UPDATE_KEYS:$WILDOS_UPDATE_KEYS:ro") ;;
+    esac
     # A local upstream checkout (tools/fetch-upstream.sh), mounted read-only.
     local var
     for var in $(compgen -e | grep '^WILDOS_UPSTREAM_DIR_' || true); do
@@ -201,8 +222,8 @@ cmd_image() {
     # development ones, and WILDOS_KEYRING_KEYS picks the CA the image trusts
     # when that differs: a development-signed release that trusts the release
     # CA moves a development phone over with one ordinary update.
-    local keys="$REPO_ROOT/${WILDOS_UPDATE_KEYS:-build/keys}"
-    local ring="$REPO_ROOT/${WILDOS_KEYRING_KEYS:-${WILDOS_UPDATE_KEYS:-build/keys}}"
+    local keys; keys="$(key_dir "${WILDOS_UPDATE_KEYS:-build/keys}")"
+    local ring; ring="$(key_dir "${WILDOS_KEYRING_KEYS:-${WILDOS_UPDATE_KEYS:-build/keys}}")"
     if [ -z "${WILDOS_UPDATE_KEYS:-}" ]; then
         python3 "$REPO_ROOT/tools/wild-release" keygen --dir "$keys"
     fi
@@ -256,6 +277,65 @@ cmd_image() {
         --version "$version" --keys "$keys"
     rm -f "$out_root/$image_name.system.erofs"
     log "done: $out_root/$image_name.img, release $version in $out_root/release/$version"
+}
+
+# A system extension for a release already built (docs/android-apps.md):
+# the release's system image unpacked with its factory /etc and /var put
+# back, the extension's packages installed into it by debos, and what that
+# added to /usr sealed and signed by tools/wild-release.
+cmd_extension() {
+    local out_root staging root rel name keys
+    out_root="$(out)"
+    # shellcheck source=/dev/null
+    . "$REPO_ROOT/devices/$device/device.conf"
+    [ -n "$version" ] || version="$(ls -t "$out_root/release" 2>/dev/null | head -1)"
+    rel="$out_root/release/$version"
+    [ -f "$rel/system.img" ] || die "no release $version in $out_root/release; build the image first"
+    keys="$(key_dir "${WILDOS_UPDATE_KEYS:-build/keys}")"
+    [ -f "$keys/update-signing.key" ] || die "no update signing key in $keys"
+
+    root="$(mktemp -d /tmp/extroot.XXXXXX)"
+    log "unpacking release $version"
+    fsck.erofs --extract="$root/usr" --preserve "$rel/system.img" >/dev/null
+    local d
+    for d in etc var home root; do
+        if [ -d "$root/usr/share/factory/$d" ]; then
+            cp -a "$root/usr/share/factory/$d" "$root/$d"
+        fi
+    done
+    for d in bin sbin lib; do
+        [ -e "$root/usr/$d" ] && ln -s "usr/$d" "$root/$d"
+    done
+    mkdir -p "$root/proc" "$root/sys" "$root/dev" "$root/run" "$root/tmp"
+    chmod 1777 "$root/tmp"
+
+    staging="$out_root/recipes/extension"
+    rm -rf "$staging"
+    mkdir -p "$staging/debs"
+    cp -r "$REPO_ROOT/image/extension.yaml" "$REPO_ROOT/image/scripts" "$REPO_ROOT/image/extensions" "$staging/"
+    # debos unpacks from the artifact directory.
+    tar -C "$root" -cf "$out_root/extension-root.tar" .
+    rm -rf "$root"
+
+    local list
+    for list in "$REPO_ROOT"/image/extensions/*.list; do
+        name="$(basename "$list" .list)"
+        local p
+        rm -f "$staging/debs"/*.deb
+        # shellcheck disable=SC2013 # one package name per line, comments cut
+        for p in $(sed 's/#.*//' "$list"); do
+            ls "$out_root/debs/$DEVICE_ARCH/${p}"_*.deb >/dev/null 2>&1 \
+                || die "no $p package in $out_root/debs/$DEVICE_ARCH; run: tools/build.sh -d $device packages -- ..."
+            cp "$out_root/debs/$DEVICE_ARCH/${p}"_*.deb "$staging/debs/"
+        done
+        log "building the $name extension for $version"
+        debos --artifactdir "$out_root" --scratchsize 10G --memory 4G --cpus "$(nproc)" \
+            -t "architecture:$DEVICE_ARCH" -t "root:extension-root.tar" -t "name:$name" \
+            "$staging/extension.yaml"
+        python3 "$REPO_ROOT/tools/wild-release" extension --device "$device" --artifacts "$out_root" \
+            --version "$version" --name "$name" --keys "$keys"
+    done
+    rm -rf "$staging" "$out_root/extension-root.tar"
 }
 
 cmd_packages() {
@@ -390,6 +470,7 @@ fi
 case "$command" in
     image) cmd_image ;;
     packages) cmd_packages ;;
+    extension) cmd_extension ;;
     run) cmd_run ;;
     test-boot) cmd_test_boot ;;
     lint) cmd_lint ;;

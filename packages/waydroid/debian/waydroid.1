@@ -1,0 +1,312 @@
+.\" Manpage for waydroid
+.TH WAYDROID 1 "2025-03-15" "waydroid" "User Commands"
+.SH NAME
+waydroid \- container-based approach to boot a full Android system on GNU/Linux
+.SH SYNOPSIS
+.B waydroid
+[\fIoptions\fR] \fIaction\fR [\fIsubaction\fR] [\fIargs\fR]
+.SH DESCRIPTION
+\fBwaydroid\fR is a system that runs a full Android system inside a container
+and integrates it with a Wayland compositor, allowing Android applications to
+run on a Gnu/Linux desktop. It supports multi‑window mode, full‑screen UI, and
+various configuration properties.
+.SH CONCEPTS
+Waydroid is built upon three fundamental concepts. Understanding them helps
+with manual startup and troubleshooting.
+.TP
+.B Image
+An \fBimage\fR is a pre‑built, read‑only filesystem of Android (including
+system and vendor partitions). Images are stored on disk, typically in
+\fI/var/lib/waydroid/images\fR. Waydroid downloads official images during
+\fBwaydroid init\fR, or you can provide custom images using the \fB\-i\fR
+option. Think of an image as an Android installation ISO that is not yet
+running.
+.TP
+.B Container
+The \fBcontainer\fR is the running instance of an Android image. It uses Linux
+namespaces and cgroups to run the Android userspace in isolation, sharing the
+host kernel. The container must be started (usually with
+\fBsudo waydroid container start\fR) before any graphical output appears.
+You can stop, restart, freeze, or unfreeze the container. Container management
+requires root privileges.
+.TP
+.B Session
+The \fBsession\fR is the component that bridges the Android container to the
+Wayland compositor. It handles graphics output (displaying Android UI),
+input events (mouse, keyboard, touch), and multi‑window integration.
+The session runs as a normal user (without root) with
+\fBwaydroid session start\fR. After the session is started, Android apps
+become visible and interactive. Stopping the session (with
+\fBwaydroid session stop\fR) only removes the graphical connection; the
+container may continue to run.
+.P
+In normal usage with systemd services, these components are managed
+automatically. However, manual control is useful for debugging, custom setups,
+or when running without systemd.
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\--help\fR
+Show help message and exit.
+.TP
+\fB\-V\fR, \fB\--version\fR
+Show program's version number and exit.
+.TP
+\fB\-l\fR \fILOG\fR, \fB\--log\fR \fILOG\fR
+Path to log file (default: /var/lib/waydroid).
+.TP
+\fB\--details-to-stdout\fR
+Print details (e.g. build output) to stdout instead of writing to the log.
+.TP
+\fB\-v\fR, \fB\--verbose\fR
+Write even more to the logfiles (may reduce performance).
+.TP
+\fB\-q\fR, \fB\--quiet\fR
+Do not output any log messages.
+.TP
+\fB\-f\fR
+Force options (used with \fBinit\fR actions).
+.TP
+\fB\-i\fR \fILOCATION\fR
+Initialize from specified location (default: /usr/share/waydroid-extra/images).
+Used only with the \fBinit\fR action.
+.SH ACTIONS
+.SS status
+Quick check of the waydroid status.
+.SS log
+Follow the waydroid logfile.
+.SS init
+Set up waydroid specific configs and install images.
+.SS upgrade
+Upgrade images.
+.SS session
+Session controller (start/stop the Wayland integration).
+.SS container
+Container controller (start/stop/freeze/unfreeze the Android container).
+.SS app
+Applications controller (install, remove, launch, list apps).
+.SS prop
+Android properties controller.
+.SS show-full-ui
+Show Android full screen in a window.
+.SS shell
+Run a remote shell command inside the container.
+.SS logcat
+Show Android's logcat.
+.SH INIT OPTIONS
+Used with \fBwaydroid init\fR to control image sources and type.
+.TP
+\fB\-h\fR, \fB\--help\fR
+Show help for init and exit.
+.TP
+\fB\-i\fR \fIIMAGES_PATH\fR, \fB\--images_path\fR \fIIMAGES_PATH\fR
+Custom path to store downloaded images (default: /var/lib/waydroid/images).
+.TP
+\fB\-f\fR, \fB\--force\fR
+Force initialization, useful when resetting or using custom images.
+.TP
+\fB\-c\fR \fISYSTEM_CHANNEL\fR, \fB\--system_channel\fR \fISYSTEM_CHANNEL\fR
+URL of the OTA channel for the system image (default: official Waydroid server).
+.TP
+\fB\-v\fR \fIVENDOR_CHANNEL\fR, \fB\--vendor_channel\fR \fIVENDOR_CHANNEL\fR
+URL of the OTA channel for the vendor image (default: official server).
+.TP
+\fB\-r\fR \fIROM_TYPE\fR, \fB\--rom_type\fR \fIROM_TYPE\fR
+ROM flavour: \fBlineage\fR (default, LineageOS-based), \fBbliss\fR (BlissOS-based),
+or a custom OTA URL.
+.TP
+\fB\-s\fR \fISYSTEM_TYPE\fR, \fB\--system_type\fR \fISYSTEM_TYPE\fR
+Type of system regarding Google services: \fBVANILLA\fR (no Google apps),
+\fBFOSS\fR (free/open alternatives), or \fBGAPPS\fR (Google Play Services).
+Default is \fBVANILLA\fR.
+.SH LOG OPTIONS
+Used with \fBwaydroid log\fR.
+.TP
+\fB\-h\fR, \fB\--help\fR
+Show help for log and exit.
+.TP
+\fB\-n\fR \fILINES\fR, \fB\--lines\fR \fILINES\fR
+Number of initial output lines to show.
+.TP
+\fB\-c\fR, \fB\--clear\fR
+Clear the log file.
+.SH CONTAINER SUBACTIONS
+Used with \fBwaydroid container\fR.
+.TP
+\fB\-h\fR, \fB\--help\fR
+Show help for container and exit.
+.TP
+\fBstart\fR
+Start the container (requires root/sudo).
+.TP
+\fBstop\fR
+Stop the container.
+.TP
+\fBrestart\fR
+Restart the container.
+.TP
+\fBfreeze\fR
+Freeze the container.
+.TP
+\fBunfreeze\fR
+Unfreeze the container.
+.SH SESSION SUBACTIONS
+Used with \fBwaydroid session\fR.
+.TP
+\fB\-h\fR, \fB\--help\fR
+Show help for session and exit.
+.TP
+\fBstart\fR
+Start the Wayland session (run as normal user, not root).
+.TP
+\fBstop\fR
+Stop the Wayland session.
+.SH APP SUBACTIONS
+Used with \fBwaydroid app\fR.
+.TP
+\fB\-h\fR, \fB\--help\fR
+Show help for app and exit.
+.TP
+\fBinstall\fR \fIAPK_FILE\fR
+Push a single package to the container and install it.
+.TP
+\fBremove\fR \fIPACKAGE_NAME\fR
+Remove single app package from the container.
+.TP
+\fBlaunch\fR \fIPACKAGE_NAME\fR
+Start single application.
+.TP
+\fBlist\fR
+List all installed applications.
+.SH PROPERTIES
+Used with \fBwaydroid prop\fR
+.TP
+\fB\-h\fR, \fB\--help\fR
+Show help for prop and exit.
+.TP
+\fBget\fR \fIPROPERTY\fR
+get value of property from container
+.TP
+\fBset\fR \fIPROPERTY\fR \fIVALUE\fR
+Set value to property on container.
+
+Properties control the behaviour of Waydroid and the Android system. Use
+.B waydroid prop set \fIproperty\fR \fIvalue\fR
+to set a property. To unset, set the value to an empty string (""). Most
+properties require restarting the Waydroid session to take effect.
+
+.SS Behaviour
+.TP
+\fBpersist.waydroid.multi_windows\fR (true/false)
+Enable/disable window integration with the desktop (multi-window mode).
+.TP
+\fBpersist.waydroid.height_padding\fR (0\-9999)
+Adjust height padding.
+.TP
+\fBpersist.waydroid.width_padding\fR (0\-9999)
+Adjust width padding.
+.TP
+\fBpersist.waydroid.width\fR (0\-9999)
+Override desired resolution width.
+.TP
+\fBpersist.waydroid.height\fR (0\-9999)
+Override desired resolution height.
+.TP
+\fBpersist.waydroid.suspend\fR (true/false)
+Let the container sleep after display timeout when no apps are active (default: true on kernel 4.9+).
+.TP
+\fBpersist.waydroid.uevent\fR (true/false)
+Allow Android direct access to hotplugged devices (default: false).
+.TP
+\fBpersist.waydroid.reverse_scrolling\fR (true/false)
+Invert the direction of scrolling (default: false).
+
+.SS App behaviour
+.TP
+\fBpersist.waydroid.fake_touch\fR (string, max 91 chars)
+Comma-separated list of package names for which mouse inputs are interpreted as touch inputs. Supports wildcard *.
+.TP
+\fBpersist.waydroid.fake_wifi\fR (string, max 91 chars)
+Comma-separated list of package names for which the system always appears as if connected to Wi‑Fi. Supports wildcard *.
+
+.SS Debug
+.TP
+\fBpersist.waydroid.no_presentation\fR (true/false)
+Disable the wp_presentation protocol.
+.TP
+\fBpersist.waydroid.invert_colors\fR (true/false)
+Swap the color space from RGBA to BGRA.
+.TP
+\fBpersist.waydroid.cursor_on_subsurface\fR (true/false)
+Draw the cursor on a subsurface instead of the cursor surface.
+.TP
+\fBpersist.waydroid.cursor_force_shm\fR (true/false)
+Always submit wl_shm buffers for the cursor surface.
+.TP
+\fBpersist.waydroid.no_background_subsurface\fR (true/false)
+Do not submit a black background subsurface.
+.TP
+\fBpersist.waydroid.use_subsurface\fR (true/false)
+Submit overlayed subsurfaces rather than letting Android compose the stack.
+.SH EXAMPLES
+.SS Logging
+.B waydroid log > ~/waydroid-log.txt
+.SS Logcat
+.B sudo waydroid logcat > ~/waydroid-logcat.txt
+.SS Initialization with custom images
+.nf
+# Clean previous data (reboot if errors occur)
+sudo rm -rf /var/lib/waydroid /home/.waydroid ~/waydroid
+# Force init to use custom images from default extra directory
+sudo waydroid init -f
+# Or use a custom path
+sudo waydroid init -f -i ~/Downloads/test_build
+.fi
+.SS Initialization with specific ROM and GAPPS
+.nf
+sudo waydroid init -r lineage -s GAPPS
+.fi
+.SS Starting Waydroid manually
+.nf
+# Terminal 1 (as root)
+sudo waydroid container start
+# Terminal 2 (as normal user)
+waydroid session start
+# After "Android with user 0 is ready", launch full UI
+waydroid show-full-ui
+.fi
+.SS Multi-window mode
+.nf
+waydroid prop set persist.waydroid.multi_windows true
+waydroid session stop
+# Now launching apps will open in separate windows
+.fi
+.SS App management
+.nf
+waydroid app install ~/Downloads/example.apk
+waydroid app launch com.example.app
+waydroid app list
+waydroid app remove com.example.app
+.fi
+.SH NOTES
+.IP \(bu 2
+Many operations require root privileges (use \fBsudo\fR). The session start
+command, however, must be run as a normal user under a Wayland compositor.
+.IP \(bu
+After changing most properties, restart the Waydroid session:
+\fBwaydroid session stop\fR and then \fBwaydroid session start\fR.
+.IP \(bu
+APK files that only contain ARM binaries will not work on x86_64 hosts.
+Consider installing F-Droid or a Play Store image for graphical app management.
+.SH SEE ALSO
+.BR adb (1)
+.sp
+Project website: \fIhttps://waydro.id\fR
+.br
+Documentation: \fIhttps://docs.waydro.id\fR
+.br
+GitHub: \fIhttps://github.com/waydroid/waydroid\fR
+.br
+Arch Wiki: \fIhttps://wiki.archlinux.org/title/Waydroid\fR
+.SH AUTHOR
+Waydroid is maintained by the Waydroid team. This manual page was written for
+the Debian project based on upstream documentation.

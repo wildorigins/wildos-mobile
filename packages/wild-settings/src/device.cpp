@@ -1,4 +1,5 @@
 #include "device.h"
+#include "batteryhealth.h"
 
 #include <QCollator>
 #include <QDBusConnection>
@@ -127,7 +128,11 @@ void Device::refreshBattery()
             for (const QDBusObjectPath &d : list.value()) {
                 if (sysProp(UPOWER, d.path(), UPOWER + ".Device", "Type").toUInt() == 2
                     && sysProp(UPOWER, d.path(), UPOWER + ".Device", "PowerSupply").toBool()) {
-                    m_capacity = sysProp(UPOWER, d.path(), UPOWER + ".Device", "Capacity").toDouble();
+                    const QString native = sysProp(UPOWER, d.path(), UPOWER + ".Device", "NativePath").toString();
+                    m_capacity = batteryhealth::percentOfDesign(batteryhealth::supplyDir(native.toStdString()));
+                    if (m_capacity <= 0) {
+                        m_capacity = sysProp(UPOWER, d.path(), UPOWER + ".Device", "Capacity").toDouble();
+                    }
                     break;
                 }
             }

@@ -1,0 +1,177 @@
+#!/usr/bin/python3
+"""The phone's time zone from where it is, as Android and iOS set it.
+
+    wild-timezone guess [--locale ll_CC]   print the zone and where it came from
+    wild-timezone apply [--locale ll_CC]   set it (timedatectl) when it differs
+
+Where the phone is, best first, all read on the phone with nothing sent
+anywhere:
+  network  the mobile network it is registered on (the MCC of
+           ModemManager's operator code, looked up in
+           mobile-broadband-provider-info)
+  wifi     the country the Wi-Fi access points around announce (802.11d
+           country element in the last scan, connected one first)
+  region   the country of the regional format picked in setup (--locale)
+
+A country with more than one zone gets its main one, unless the phone is
+already in one of that country's zones. With nothing to go on it prints
+nothing and changes nothing: UTC stays rather than a guess.
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+ZONE_TAB = "/usr/share/zoneinfo/zone.tab"
+PROVIDERS = "/usr/share/mobile-broadband-provider-info/serviceproviders.xml"
+
+# zone.tab lists a country's zones in no useful order (Australia starts at
+# Lord Howe Island); these are where most of each country's people live.
+MAIN_ZONE = {
+    "AR": "America/Argentina/Buenos_Aires", "AU": "Australia/Sydney",
+    "BR": "America/Sao_Paulo", "CA": "America/Toronto", "CD": "Africa/Kinshasa",
+    "CL": "America/Santiago", "CN": "Asia/Shanghai", "CY": "Asia/Nicosia",
+    "DE": "Europe/Berlin", "EC": "America/Guayaquil", "ES": "Europe/Madrid",
+    "FM": "Pacific/Pohnpei", "GL": "America/Nuuk", "ID": "Asia/Jakarta",
+    "KI": "Pacific/Tarawa", "KZ": "Asia/Almaty", "MN": "Asia/Ulaanbaatar",
+    "MX": "America/Mexico_City", "MY": "Asia/Kuala_Lumpur", "NZ": "Pacific/Auckland",
+    "PF": "Pacific/Tahiti", "PG": "Pacific/Port_Moresby", "PS": "Asia/Gaza",
+    "PT": "Europe/Lisbon", "RU": "Europe/Moscow", "UA": "Europe/Kyiv",
+    "UM": "Pacific/Midway", "US": "America/New_York", "UZ": "Asia/Tashkent",
+}
+
+
+def zones_by_country(path=ZONE_TAB):
+    zones = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) >= 3:
+                zones.setdefault(parts[0].upper(), []).append(parts[2])
+    return zones
+
+
+def zone_for(country, current, zones):
+    """The zone for a country code, or "" when tzdata does not know it."""
+    country = (country or "").upper()
+    options = zones.get(country, [])
+    if not options:
+        return ""
+    if current in options:
+        return current
+    main = MAIN_ZONE.get(country)
+    return main if main in options else options[0]
+
+
+def mcc_countries(path=PROVIDERS):
+    """MCC to country code, from mobile-broadband-provider-info."""
+    table = {}
+    try:
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError):
+        return table
+    for country in root.iter("country"):
+        code = (country.get("code") or "").upper()
+        for net in country.iter("network-id"):
+            mcc = net.get("mcc")
+            if mcc and code:
+                table.setdefault(mcc, code)
+    return table
+
+
+def country_from_operator(code, table):
+    """The country of a 3GPP operator code (MCC and MNC, '23410')."""
+    code = (code or "").strip()
+    if not re.fullmatch(r"\d{5,6}", code):
+        return ""
+    return table.get(code[:3], "")
+
+
+def country_from_scan(dump):
+    """The country the access points in an `iw dev X scan dump` announce:
+    the connected one's if it says, else the one most of them say."""
+    connected, counts, bss_connected = "", {}, False
+    for line in dump.splitlines():
+        if line.startswith("BSS "):
+            bss_connected = "associated" in line
+            continue
+        m = re.match(r"\s*Country:\s*([A-Z]{2})\b", line)
+        if not m or m.group(1) in ("00", "XX"):
+            continue
+        cc = m.group(1)
+        if bss_connected and not connected:
+            connected = cc
+        counts[cc] = counts.get(cc, 0) + 1
+    if connected:
+        return connected
+    if counts:
+        return max(sorted(counts), key=lambda c: counts[c])
+    return ""
+
+
+def country_from_locale(locale):
+    m = re.match(r"^[a-z]{2,3}_([A-Z]{2})\b", locale or "")
+    return m.group(1) if m else ""
+
+
+def run(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def read_operator_code():
+    out = run(["mmcli", "-m", "any", "-K"])
+    m = re.search(r"^modem\.3gpp\.operator-code\s*:\s*(\d+)", out, re.M)
+    return m.group(1) if m else ""
+
+
+def read_scan():
+    dumps = []
+    for dev in sorted(os.listdir("/sys/class/net")):
+        if os.path.isdir(f"/sys/class/net/{dev}/wireless"):
+            dumps.append(run(["/usr/sbin/iw", "dev", dev, "scan", "dump"]))
+    return "\n".join(dumps)
+
+
+def current_zone():
+    return run(["timedatectl", "show", "-p", "Timezone", "--value"]).strip()
+
+
+def guess(locale, current, zones, operator, scan, mccs):
+    for source, country in (
+        ("network", country_from_operator(operator, mccs)),
+        ("wifi", country_from_scan(scan)),
+        ("region", country_from_locale(locale)),
+    ):
+        zone = zone_for(country, current, zones)
+        if zone:
+            return zone, source
+    return "", ""
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("action", choices=["guess", "apply"])
+    ap.add_argument("--locale", default="")
+    a = ap.parse_args()
+    current = current_zone()
+    operator = read_operator_code()
+    zone, source = guess(a.locale, current, zones_by_country(), operator,
+                         read_scan(), mcc_countries() if operator else {})
+    if not zone:
+        return 1
+    print(f"{zone} {source}")
+    if a.action == "apply" and zone != current:
+        r = subprocess.run(["timedatectl", "set-timezone", zone])
+        return r.returncode
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

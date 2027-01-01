@@ -1,0 +1,62 @@
+libglibutil (1.0.83-4+wildos1) trixie; urgency=medium
+
+  * Wild OS: Debian's 1.0.83-4 from sid built for trixie, which does not have
+    it, for the Android apps system extension (docs/android-apps.md).
+
+ -- Wild OS <dev@wildos.invalid>  Sat, 19 Dec 2026 16:00:00 +0000
+
+libglibutil (1.0.83-4) unstable; urgency=medium
+
+  * Disable parallel running of dh_auto_test to fix build failure
+    seen in Ubuntu 24.04 LTS
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Fri, 30 Oct 2026 14:22:53 +0100
+
+libglibutil (1.0.83-3) unstable; urgency=medium
+
+  * Disable parallel running of dh_auto_clean
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Fri, 30 Oct 2026 14:01:02 +0100
+
+libglibutil (1.0.83-2) unstable; urgency=medium
+
+  [ Jeremy Bícha ]
+  * Add versioned Provides for old libglibutil name
+
+  [ Helmut Grohne ]
+  * Add dh_auto_build override to fix stripping (Closes: #1150712)
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Tue, 13 Oct 2026 21:02:54 +0200
+
+libglibutil (1.0.83-1) unstable; urgency=medium
+
+  [ Lucas de Castro Borges ]
+  * New upstream version
+  * debian/libglibutil1.symbols: Add new symbols
+
+  [ Jeremy Bícha ]
+  * Adopt for the Debian UBports Team (Closes: #1142243)
+  * libglibutil-dev: Add Depends: libglib2.0-dev (Closes: #1150175)
+  * Use DEB_CFLAGS_MAINT_APPEND instead of patching Makefiles
+  * Remove unnecessary Files-Excluded: debian
+
+ -- Jeremy Bícha <jbicha@ubuntu.com>  Wed, 07 Oct 2026 19:27:18 +0200
+
+libglibutil (1.0.81+ds-3) unstable; urgency=medium
+
+  * d/control: add libglibutil as a Breaks & Replaces,
+  * This is the name of an upstream package that conflicts with libglibutil1
+
+ -- Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>  Wed, 20 May 2026 21:49:56 +0330
+
+libglibutil (1.0.81+ds-2) unstable; urgency=medium
+
+  * remove d/libglibutil1.links, not-needed
+
+ -- Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>  Mon, 11 May 2026 17:19:16 +0330
+
+libglibutil (1.0.81+ds-1) unstable; urgency=medium
+
+  * initial packaging. (Closes: #1126751)
+
+ -- Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>  Tue, 05 May 2026 00:41:36 +0330

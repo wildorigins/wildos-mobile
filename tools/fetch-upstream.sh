@@ -5,6 +5,11 @@
 # upstream.conf gives either a tarball (UPSTREAM_URL + UPSTREAM_SHA256) or a
 # git repository (UPSTREAM_GIT + UPSTREAM_COMMIT, submodules included).
 # Either way the source is checked against the pin before it is used.
+#
+# UPSTREAM_LAYOUT=top unpacks a tarball into DEST itself, beside debian/,
+# instead of DEST/src: for Debian's own packaging taken as it is, whose
+# quilt patches name the source's files from the top. A debian/ folder in
+# the tarball is left out, so ours is the one built.
 set -euo pipefail
 
 pkg_dir="$1"
@@ -14,13 +19,16 @@ UPSTREAM_SHA256=""
 UPSTREAM_GIT=""
 UPSTREAM_COMMIT=""
 UPSTREAM_SUBDIR=""
+UPSTREAM_LAYOUT=""
 # shellcheck source=/dev/null
 . "$pkg_dir/upstream.conf"
 
 cache="${WILDOS_CACHE:-$(cd "$(dirname "$0")/.." && pwd)/build/cache}"
 mkdir -p "$cache"
-rm -rf "$dest/src"
-mkdir -p "$dest/src"
+if [ "$UPSTREAM_LAYOUT" != top ]; then
+    rm -rf "$dest/src"
+    mkdir -p "$dest/src"
+fi
 
 # A local checkout instead of the pin, for source published only on a
 # branch so far (wildos-link): WILDOS_UPSTREAM_DIR_<name, - as _> is the
@@ -58,6 +66,11 @@ if [ ! -f "$tarball" ]; then
 fi
 echo "${UPSTREAM_SHA256}  ${tarball}" | sha256sum -c --quiet - \
     || { echo "hash mismatch for $tarball" >&2; rm -f "$tarball"; exit 1; }
+
+if [ "$UPSTREAM_LAYOUT" = top ]; then
+    tar -xf "$tarball" -C "$dest" --strip-components=1 --exclude='*/debian' --exclude='*/debian/*'
+    exit 0
+fi
 
 case "$tarball" in
     *.zip) unzip -q "$tarball" -d "$dest/src" ;;

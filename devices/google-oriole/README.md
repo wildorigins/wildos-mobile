@@ -97,8 +97,9 @@ with `fastboot --set-active`.
 
 Google's firmware (AoC, Wi-Fi and Bluetooth, speaker amps, haptics, the
 sensor registry) is never in a Wild OS image. At a phone's first start,
-before udev loads any driver, `oriole-firmware` reads the liblp table of
-the phone's own `super` partition, maps Android's vendor partition
+before udev loads any driver, `oriole-firmware` reads the liblp tables of
+the phone's own `super` partition (one per slot, and after an Android update
+only the newer slot's is right), maps the newest complete vendor partition
 read-only and copies the files into `/var/lib/wildos/firmware`, which the
 initramfs binds over `/usr/lib/firmware/updates`. Installing Wild OS
 leaves `super` as Android had it, so the files are always the phone's own.

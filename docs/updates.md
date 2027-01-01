@@ -163,14 +163,18 @@ Settings helper.
    hold back a fix by serving an old index) or one for another device, and
    offer the newest release newer than the running one. A release that
    failed to start on this phone is not offered again.
-2. **Download** (Download in Settings, or overnight): `rauc info` confirms
-   the bundle is the release the index offers, then `rauc install` streams
-   it over HTTP range requests into the other slot. RAUC checks the
-   bundle's signature and its verity hash tree as it reads, and with the
-   block hash index it fetches only the blocks the phone does not already
-   have in either slot. The download runs as a system service at idle I/O
-   priority, so it carries on with Settings closed. RAUC then makes the
-   other slot active with one try.
+2. **Download** (Download in Settings, or overnight): the index is checked
+   again first, so the release installed is the one the server offers now
+   and never an offer kept from an earlier check. The phone is kept from
+   sleeping (a logind block) until the install ends. Then the download
+   happens ahead of RAUC (lib/bundlefetch.py, "Downloads" below), `rauc
+   info` confirms the bundle is the release the index offers, and `rauc
+   install` streams it from a server on 127.0.0.1 into the other slot.
+   RAUC checks the bundle's signature and its verity hash tree as it reads,
+   and with the block hash index it takes only the blocks the phone does
+   not already have in either slot. The download runs as a system service
+   at idle I/O priority, so it carries on with Settings closed. RAUC then
+   makes the other slot active with one try.
 3. **Restart to update.** Any restart from then on starts the new slot.
 4. **Health and marking.** `wildos-boot-health.service` runs on the first
    start of a slot that is not yet successful, ordered before
@@ -196,6 +200,63 @@ ends, fails the check at once.
 runs every half hour from 01:00 to 05:00. With the setting on and the phone
 charging, it checks, downloads if needed and, when the screen is off,
 restarts into the update.
+
+### Downloads
+
+RAUC streams a bundle through the kernel's network block device and asks
+for one 4 KiB block at a time, waiting for each answer before the next.
+From a phone to dl.wildos.io (R2, which Cloudflare cannot cache at 1.1 GB)
+an answer takes 100 to 500 ms however small, so streaming straight from
+the server moved about 2 MB a minute: a 45 MB update took half an hour,
+with Settings stuck on RAUC's 43% ("Copying image") all along.
+
+So `wild-update` works out first which blocks RAUC will read, then fetches
+them in a few large requests over eight connections:
+
+1. Fetch the signature (the last 64 KiB) and check it against the keyring;
+   from the signed manifest, where the squashfs ends and the dm-verity
+   tree starts. Fetch the squashfs superblock and tables and every file in
+   it but the images (the manifest, the block hash indexes).
+2. Meanwhile hash both slots as RAUC does (sha256 of each 4 KiB, about ten
+   seconds a slot on the 6T).
+3. Walk the new image's block hash index in RAUC's order
+   (copy_block_hash_index_image_to_dev, RAUC 1.13): a block that is zero,
+   already written, still in the target slot further on, or anywhere in the
+   running slot needs no download; for the others, the squashfs block
+   holding it and the one after (the kernel reads one block ahead),
+   rounded out to whole 4 KiB bundle blocks. The dm-verity tree comes whole
+   (under 1% of the bundle), since dm-verity prefetches its hash blocks
+   256 KiB at a time.
+4. Fetch all of it into a sparse copy of the bundle in
+   `/var/lib/wildos-update/download/`, with the ranges held beside it, so a
+   restart or a dropped connection carries on where it stopped. Settings
+   shows the bytes fetched against the plan.
+5. Write the running slot's hashes where RAUC looks for its block hash
+   index, so RAUC does not hash it again.
+6. `rauc install http://127.0.0.1:PORT/...`: the local server answers from
+   the copy, and fetches from the real server whatever the plan missed (the
+   kernel probes a few blocks when the bundle is mounted), 256 KiB at a
+   time. Every block is checked against the signed verity root either way,
+   so a wrong plan costs time, never a broken install.
+
+From the 6T on Wi-Fi, 2026.12.18.1204 to 2026.12.19.1147: hashing a slot
+takes about 10 s, the fetch 46 MB in 156 requests in 10 s (54 MB with the
+read-ahead blocks and the whole tree, in as many requests). A real RAUC
+install on the phone through the local server, into loop devices, wrote
+both images byte for byte (tests/updates/rauc-stream-test.py).
+
+RAUC still reads the bundle one 4 KiB block at a time, now from 127.0.0.1:
+about 9,000 reads for that update. The local server turns off Nagle's
+algorithm, since otherwise each answer's body waited for RAUC's delayed ACK,
+40 ms a read or six minutes an update. The kernel's read-ahead still asks
+for about 45 blocks the plan leaves out (the block after a run of blocks it
+read, a few probes when the bundle is mounted); fetching one more block at
+the end of every run does not help, the kernel just reads one further.
+
+If any of this fails (an unknown bundle layout, a slot it
+cannot read), `wild-update` streams from the real server as before, and
+Settings follows the bytes the network block device has read instead of
+RAUC's percentage.
 
 ### From an app: check --json and apply
 
@@ -340,8 +401,11 @@ mounts `/usr` as an overlay: the verified system image underneath and a
 writable layer on the data partition, kept per version and slot
 (`/var/lib/wildos/dev/usr-VERSION_SLOT`) and thrown away when a different
 version starts. That is what `tools/emu.sh deploy` (dpkg into the running
-guest) and `tools/emu.sh qml` write into. Phone images never have the flag,
-and on a locked phone the command line is part of the signed boot image.
+guest) and `tools/emu.sh qml` write into. Phone images have it only when
+built with `WILDOS_DEV_IMAGE=1`; `tools/wild-release` will not sign one with
+the release keys or publish it, because on a phone the flag also opens a root
+shell over USB before the PIN. On a locked phone the command line is part of
+the signed boot image.
 
 ## Tools
 

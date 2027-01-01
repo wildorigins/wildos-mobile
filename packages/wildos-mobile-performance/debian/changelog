@@ -1,3 +1,22 @@
+wildos-mobile-performance (0.1.6) trixie; urgency=medium
+
+  * The OnePlus 6T holds its speed under load: the chip is kept at one
+    temperature (thermal_chip) instead of swinging between full speed and
+    a fifth of it.
+  * The case temperature works on the 6T, whose battery is not named
+    "battery": it always read 0 C.
+  * The first heat reading after the screen comes on is immediate, and
+    system services run at full speed until the start is over.
+  * Touch boost works: the groups above the shell, the compositor and the
+    apps held it at 0.
+  * An opening app gets a whole big core at full speed for 1.5 s; on the 6T
+    Settings opens in 920 ms instead of 1170, the Clock in 450 instead of
+    615.
+  * The compositor runs at real-time priority: no missed frames with every
+    core busy.
+
+ -- Wild OS <dev@wildos.invalid>  Tue, 29 Dec 2026 15:45:00 +0000
+
 wildos-mobile-performance (0.1.5) trixie; urgency=medium
 
   * With the screen off, the Pixel 6's memory interface drops from its

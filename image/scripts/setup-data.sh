@@ -18,9 +18,12 @@ EOT
 
 # By name, not UUID: a new header is made on first start and after Erase
 # all data. "initramfs" puts the entry in the initramfs even though the
-# device does not exist while the image is built.
+# device does not exist while the image is built. no-read-workqueue: reads
+# are decrypted where they complete instead of in a queue; on the 6T small
+# reads went from 413 to 229 us. Writes keep theirs, without it they lose
+# more than a third of their speed.
 cat > /etc/crypttab <<EOT
-data  /dev/disk/by-partlabel/userdata  $keyscript_arg  luks,discard,initramfs,keyscript=$keyscript
+data  /dev/disk/by-partlabel/userdata  $keyscript_arg  luks,discard,no-read-workqueue,initramfs,keyscript=$keyscript
 EOT
 
 # argon2id with a fixed cost rather than a benchmark: 256 MiB, 4 passes, 4

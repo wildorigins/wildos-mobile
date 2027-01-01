@@ -1,3 +1,21 @@
+wildos-mobile-base (0.2.21) trixie; urgency=medium
+
+  * Android apps' setup helper, from the Android apps system extension,
+    runs through pkexec without a password for the person at the phone
+    from the moment the extension is added, before polkitd has read the
+    extension's own action at the next start.
+
+ -- Wild OS <dev@wildos.invalid>  Tue, 29 Dec 2026 07:30:00 +0000
+
+wildos-mobile-base (0.2.20) trixie; urgency=medium
+
+  * Battery Saver applies again: its service was wanted by multi-user.target
+    while power-profiles-daemon starts after that target, so systemd broke
+    the ordering cycle by dropping it at every boot. It now starts with
+    graphical.target, as the daemon does.
+
+ -- Wild OS <dev@wildos.invalid>  Sat, 19 Dec 2026 16:00:00 +0000
+
 wildos-mobile-base (0.2.19) trixie; urgency=medium
 
   * The clock never starts earlier than the release: a fresh 6T started in

@@ -1,0 +1,43 @@
+.TH BINDER-LIST 1 "2026-05-07" "libgbinder" "User Commands"
+.SH NAME
+binder-list \- list binder services
+.SH SYNOPSIS
+.B binder-list
+[\fIOPTION\fR...] [\fISERVICE\fR]
+.SH DESCRIPTION
+\fBbinder-list\fR queries the service manager on a binder device and prints the
+names of registered services.
+If \fISERVICE\fR is given, only information for that service is shown.
+.PP
+By default, the query is performed synchronously; \fB--async\fR makes it
+asynchronous.
+.SH OPTIONS
+.TP
+\fB\-d\fR, \fB--device\fR=\fIDEVICE\fR
+Binder device (default: \fI/dev/hwbinder\fR).
+.TP
+\fB\-a\fR, \fB--async\fR
+Perform the service lookup asynchronously.
+.TP
+\fB\-v\fR, \fB--verbose\fR
+Enable verbose output.
+.TP
+\fB\-q\fR, \fB--quiet\fR
+Suppress non‑error messages.
+.TP
+\fB\-h\fR, \fB--help\fR
+Show help options.
+.SH EXAMPLE
+List all services on the default hardware binder device:
+.PP
+  binder-list
+.PP
+Check for a specific service on the framework binder:
+.PP
+  binder-list -d /dev/binder android.hardware.sensors@1.0::ISensors/default
+.SH SEE ALSO
+.BR binder-call (1),
+.BR binder-ping (1),
+.BR binder-bridge (1)
+.PP
+Project repository: \fIhttps://github.com/mer-hybris/libgbinder\fR

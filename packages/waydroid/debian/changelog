@@ -1,0 +1,36 @@
+waydroid (1.6.3+ds-3+wildos1) trixie; urgency=medium
+
+  * Wild OS: Debian's 1.6.3+ds-3 from sid built for trixie, which does not have
+    it, for the Android apps system extension (docs/android-apps.md).
+  * The arm64_only images on a kernel that cannot run 32-bit programs: the
+    personality check alone said it could on the OnePlus 6T, whose kernel
+    has no CONFIG_COMPAT, and Android restarted at its first 32-bit
+    program.
+
+ -- Wild OS <dev@wildos.invalid>  Sat, 19 Dec 2026 16:00:00 +0000
+
+waydroid (1.6.3+ds-3) unstable; urgency=medium
+
+  * QA upload.
+  * Orphan the package. (See #1142328)
+
+ -- Boyuan Yang <byang@debian.org>  Sun, 18 Oct 2026 19:02:22 -0400
+
+waydroid (1.6.3+ds-2) unstable; urgency=medium
+
+  * enable nftables
+  * d/control: remove iptables from Depends
+
+ -- Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>  Thu, 04 Jun 2026 12:38:20 +0330
+
+waydroid (1.6.3+ds-1) unstable; urgency=medium
+
+  * New upstream version 1.6.3+ds
+
+ -- Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>  Fri, 29 May 2026 23:47:01 +0330
+
+waydroid (1.6.2+ds-1) unstable; urgency=medium
+
+  * Initial release (Closes: #1001278)
+
+ -- Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>  Wed, 20 May 2026 02:02:13 +0330

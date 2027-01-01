@@ -1,0 +1,8 @@
+# The 6T has over 100 Android partitions with a dozen names each. systemd made
+# a unit of every name and went through all 1100 of them each time it reloaded
+# or a user manager started: 1.5 s, against 0.7 s without. The links in
+# /dev/disk stay. A partition that crypttab or a unit waits for has to keep the
+# tag, or the start never finishes: userdata (crypttab) and persist (Mobian's
+# tqftpserv). check-partition-units.sh stops the image build on any other.
+SUBSYSTEM=="block", KERNEL=="sd*[0-9]", ENV{PARTNAME}!="userdata|persist", TAG-="systemd"
+SUBSYSTEM=="block", KERNEL=="ram*", TAG-="systemd"

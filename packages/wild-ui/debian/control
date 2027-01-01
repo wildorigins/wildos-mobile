@@ -2,7 +2,8 @@ Source: wild-ui
 Section: libs
 Priority: optional
 Maintainer: Wild OS <dev@wildos.invalid>
-Build-Depends: debhelper-compat (= 13)
+Build-Depends: debhelper-compat (= 13),
+               qt6-declarative-dev-tools
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 

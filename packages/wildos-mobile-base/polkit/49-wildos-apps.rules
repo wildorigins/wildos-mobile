@@ -22,10 +22,20 @@ var wildosAppActions = [
     "net.hadess.PowerProfiles."
 ];
 
+// Helpers that come in a system extension (docs/android-apps.md), run
+// through pkexec. polkitd reads actions only when it starts, so until the
+// next start it does not know the extension's own action and pkexec asks
+// as for any program; restarting polkitd instead stops ModemManager,
+// which requires it.
+var wildosExtensionPrograms = [
+    "/usr/libexec/wildos-android/setup"
+];
+
 polkit.addRule(function(action, subject) {
     var wanted = wildosAppActions.some(function(prefix) {
         return action.id.indexOf(prefix) === 0;
-    });
+    }) || (action.id === "org.freedesktop.policykit.exec"
+           && wildosExtensionPrograms.indexOf(action.lookup("program")) >= 0);
     if (!wanted)
         return polkit.Result.NOT_HANDLED;
     if (subject.local && subject.active)

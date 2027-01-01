@@ -1,0 +1,30 @@
+From: Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>
+Date: Tue, 6 Oct 2026 14:58:39 -0300
+Subject: fix upstream clean
+
+Upstream clean removes some packaging files
+
+Author: Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>
+
+Forwarded: not-needed
+---
+ Makefile | 4 ----
+ 1 file changed, 4 deletions(-)
+
+diff --git a/Makefile b/Makefile
+index 90b8dd7..d5feca9 100644
+--- a/Makefile
++++ b/Makefile
+@@ -162,12 +162,8 @@ print_coverage_lib:
+ clean:
+ 	$(MAKE) -C test clean
+ 	rm -fr test/coverage/results test/coverage/*.gcov
+-	rm -f *~ $(SRC_DIR)/*~ $(INCLUDE_DIR)/*~
+ 	rm -fr $(BUILD_DIR) RPMS installroot
+-	rm -fr debian/tmp debian/libglibutil debian/libglibutil-dev
+ 	rm -f documentation.list debian/files debian/*.substvars
+-	rm -f debian/*.debhelper.log debian/*.debhelper debian/*~
+-	rm -fr debian/*.install
+ 
+ test:
+ 	$(MAKE) -C test test

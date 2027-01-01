@@ -1,0 +1,20 @@
+# The system extensions the person added (Android apps), merged over /usr
+# early in every start, as systemd-sysext.service would, after linking the
+# ones built for the release that started (docs/android-apps.md).
+# Never before systemd-sysusers: udevd waits for that, and the merge needs
+# udevd to set up its verity device, so the start would hang for good.
+[Unit]
+Description=Merge the Wild OS system extensions
+DefaultDependencies=no
+After=local-fs.target systemd-udevd.service
+Before=sysinit.target systemd-tmpfiles-setup.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/wildos/update/wild-update extension boot
+
+[Install]
+WantedBy=sysinit.target

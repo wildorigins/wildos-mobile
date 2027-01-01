@@ -20,7 +20,7 @@ qt_add_executable(wild-shell
     src/sounds.cpp src/sounds.h
     src/screencolour.cpp src/screencolour.h
     src/screenrecorder.cpp src/screenrecorder.h
-    src/system.cpp src/system.h
+    src/system.cpp src/system.h src/chargerpolicy.h
     src/auth.cpp src/auth.h
     src/screensaver.cpp src/screensaver.h
     src/shellstate.cpp src/shellstate.h
@@ -99,3 +99,11 @@ target_link_libraries(wild-shell PRIVATE
 )
 
 install(TARGETS wild-shell RUNTIME DESTINATION libexec)
+
+option(BUILD_TESTING "Build the tests" OFF)
+if(BUILD_TESTING)
+    enable_testing()
+    add_executable(charger-policy tests/charger-policy.cpp)
+    target_include_directories(charger-policy PRIVATE src)
+    add_test(NAME charger-policy COMMAND charger-policy)
+endif()

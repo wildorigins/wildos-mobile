@@ -15,6 +15,7 @@ class Stream {};
 LibcameraSource::LibcameraSource(QObject *parent) : QObject(parent) {}
 LibcameraSource::~LibcameraSource() = default;
 void LibcameraSource::setIndex(int) {}
+void LibcameraSource::rescan() {}
 void LibcameraSource::setActive(bool) {}
 void LibcameraSource::setVideoSink(QVideoSink *sink) { m_sink = sink; }
 void LibcameraSource::capture(const QString &path) { emit failed(path); }

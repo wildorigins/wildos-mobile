@@ -1,0 +1,17 @@
+# A wanted system extension missing for the release that started (the
+# first start after an update whose download could not fetch it), fetched
+# once there is a network.
+[Unit]
+Description=Fetch missing Wild OS system extensions
+Wants=network-online.target
+After=network-online.target wildos-update-state.service
+ConditionPathExists=/var/lib/wildos/extensions/wanted.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/wildos/update/wild-update extension sync
+Slice=wildos-background.slice
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

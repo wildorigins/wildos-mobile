@@ -1,0 +1,23 @@
+#!/bin/sh
+# Waits until the sensor DSP has no more requests for hexagonrpcd.
+# Killing the daemon while the DSP reads its registry through it (about 10 s
+# after each start) resets the whole phone into Qualcomm's crash dump mode.
+# The load is long over in a daemon that has run for 30 s.
+started=$(cut -d' ' -f22 "/proc/$MAINPID/stat" 2>/dev/null) || exit 0
+now=$(cut -d. -f1 /proc/uptime)
+[ $((now - started / 100)) -lt 30 ] || exit 0
+
+last='' same=0 i=0
+group=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)
+while [ $i -lt 150 ]; do
+    now=''
+    while read -r pid; do
+        [ "$(cat "/proc/$pid/comm" 2>/dev/null)" = hexagonrpcd ] || continue
+        now="$now $pid $(grep -h ctxt_switches /proc/"$pid"/task/*/status 2>/dev/null)"
+    done < "$group/cgroup.procs"
+    [ -n "$now" ] || exit 0
+    if [ "$now" = "$last" ]; then same=$((same + 1)); else same=0; fi
+    [ $same -ge 5 ] && exit 0
+    last=$now i=$((i + 1))
+    sleep 0.1
+done

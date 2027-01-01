@@ -1,0 +1,31 @@
+Source: python-gbinder
+Section: python
+Maintainer: Debian Python Team <team+python@tracker.debian.org>
+Uploaders:
+ Boyuan Yang <byang@debian.org>,
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-sequence-python3,
+ cython3:native,
+ python3-all-dev:any,
+ libpython3-all-dev,
+ python3-setuptools,
+ libgbinder-dev,
+ libglib2.0-dev,
+ pkgconf,
+Standards-Version: 4.7.4
+Homepage: https://github.com/waydroid/gbinder-python
+Vcs-Browser: https://salsa.debian.org/python-team/packages/python-gbinder
+Vcs-Git: https://salsa.debian.org/python-team/packages/python-gbinder.git
+
+Package: python3-gbinder
+Architecture: any
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+ ${python3:Depends},
+ python3,
+ libgbinder1,
+Description: Cython extension module for C++ gbinder functions
+ This package contains a cython extension module for gbinder,
+ allowing to call gbinder from Python scripts.

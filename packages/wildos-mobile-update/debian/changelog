@@ -1,3 +1,62 @@
+wildos-mobile-update (0.1.23) trixie; urgency=medium
+
+  * A phone with Android apps added starts again: the merge ran before
+    systemd-sysusers, which udevd waits for, and itself needs udevd, so
+    the start waited 90 seconds, lost its compressed swap and then hung.
+  * The first start opens the data partition with direct reads, as
+    /etc/crypttab does for every later one.
+
+ -- Wild OS <dev@wildos.invalid>  Tue, 29 Dec 2026 15:20:00 +0000
+
+wildos-mobile-update (0.1.22) trixie; urgency=medium
+
+  * System extensions (docs/android-apps.md): wild-update extension add,
+    remove and status, for the Store's Android apps. add fetches the
+    extension built for the running release from the update server,
+    carrying on from a stopped download, checks its signed description
+    against the image's keyring and every file against it, and merges it
+    with systemd-sysext, dm-verity checking every block; status runs as
+    the person, add and remove through pkexec as Settings' updates do.
+  * wildos-extensions.service merges the extensions the person added at
+    every start, the copy built for the release that started; an update
+    fetches the copy for the new release with its download, and the
+    daily check or wildos-extensions-sync.service fetches one that is
+    still missing.
+
+ -- Wild OS <dev@wildos.invalid>  Tue, 29 Dec 2026 07:30:00 +0000
+
+wildos-mobile-update (0.1.21) trixie; urgency=medium
+
+  * Updates download in seconds instead of half an hour: RAUC streamed the
+    bundle one 4 KiB request at a time, and every answer from the update
+    server takes 100 to 500 ms. wild-update now works out beforehand which
+    blocks RAUC will read (both slots hashed as RAUC does, against the
+    bundle's block hash index and dm-verity tree), fetches them in large
+    requests over eight connections into a copy that survives a restart,
+    and has RAUC stream from that copy on 127.0.0.1. Anything the plan
+    missed is still fetched from the server, and RAUC still checks every
+    block against the signed root hash. If the plan cannot be made, the
+    install streams from the server as before.
+  * RAUC's install from that copy no longer waits 40 ms on each of its
+    9,000 or so 4 KiB reads (the local server now turns off Nagle's
+    algorithm), and the plan also takes the block after each one RAUC reads
+    and the whole dm-verity tree, which the kernel reads ahead: about 45
+    blocks still come from the server during the install instead of 140.
+    A half fetched copy of a release the server no longer offers is
+    cleared.
+  * Settings shows real progress: the bytes downloaded, or the bytes the
+    network block device has read when streaming, instead of RAUC's 43%
+    for the whole download.
+  * The phone no longer sleeps during a download and install (a logind
+    block): sleeping stopped the download and left RAUC stuck on the
+    network.
+  * The release installed is the one the server offers now: the download
+    checks the index again first instead of using the offer kept from an
+    earlier check, which Settings' read only checks never refreshed (a
+    phone shown 2026.12.19.1147 installed 2026.12.18.1727).
+
+ -- Wild OS <dev@wildos.invalid>  Tue, 29 Dec 2026 07:20:00 +0000
+
 wildos-mobile-update (0.1.20) trixie; urgency=medium
 
   * Pixel 6: a phone no longer restarts into fastboot after the PIN is

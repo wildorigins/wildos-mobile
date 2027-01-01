@@ -1,0 +1,9 @@
+# The Android apps system extension (docs/android-apps.md): our packages
+# that go into wildos-android.raw and never into the system image. apt adds
+# what they depend on from Debian and Mobian when the extension is built
+# (tools/build.sh extension).
+wildos-android
+waydroid
+python3-gbinder
+libgbinder1
+libglibutil1

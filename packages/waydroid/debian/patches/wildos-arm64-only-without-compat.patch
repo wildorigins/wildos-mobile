@@ -1,0 +1,50 @@
+Description: arm64_only on kernels that cannot run 32-bit programs
+ The personality call alone said yes on a kernel without CONFIG_COMPAT,
+ and the arm64 image with 32-bit parts rebooted Android at its first
+ 32-bit program (boringssl_self_test32, Exec format error).
+Author: Wild OS <dev@wildos.invalid>
+Forwarded: no
+
+--- a/tools/helpers/arch.py
++++ b/tools/helpers/arch.py
+@@ -1,9 +1,31 @@
+ # Copyright 2021 Oliver Smith
+ # SPDX-License-Identifier: GPL-3.0-or-later
++import gzip
++import os
+ import platform
+ import logging
+ import ctypes
+ 
++def kernel_runs_32bit():
++    # The personality call succeeds on arm64 kernels built without
++    # CONFIG_COMPAT too, and Android's 32-bit binaries then fail with
++    # "Exec format error" (the OnePlus 6T on Wild OS). Kernels that can run
++    # them list the CPUs that can in aarch32_el0; failing that, the
++    # kernel's own configuration says.
++    if os.path.exists("/sys/devices/system/cpu/aarch32_el0"):
++        with open("/sys/devices/system/cpu/aarch32_el0") as f:
++            return f.read().strip() != ""
++    try:
++        with gzip.open("/proc/config.gz", "rt") as f:
++            for line in f:
++                if line.startswith("CONFIG_COMPAT=y"):
++                    return True
++                if line.startswith("# CONFIG_COMPAT is not set"):
++                    return False
++    except OSError:
++        pass
++    return True
++
+ def is_32bit_capable():
+     # man 2 personality
+     personality = ctypes.CDLL(None).personality
+@@ -15,7 +37,7 @@
+     pers = personality(PER_LINUX32)
+     if pers != -1: # success, revert back to previous persona (typically just PER_LINUX, 0x0000)
+         personality(pers)
+-        return True
++        return kernel_runs_32bit()
+     return False # unable to "impersonate" 32-bit host, nothing done
+ 
+ def host():

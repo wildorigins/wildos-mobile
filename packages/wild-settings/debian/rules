@@ -19,6 +19,7 @@ override_dh_auto_install:
 	install -D -m 0755 helper/wild-usb $(PKG)/usr/libexec/wild-settings/wild-usb
 	install -D -m 0755 helper/wild-tether $(PKG)/usr/libexec/wild-settings/wild-tether
 	install -D -m 0755 helper/wild-adaptive-charge $(PKG)/usr/libexec/wild-settings/wild-adaptive-charge
+	install -D -m 0755 helper/wild-timezone $(PKG)/usr/libexec/wild-settings/wild-timezone
 	install -D -m 0644 helper/org.wildos.settings.policy $(PKG)/usr/share/polkit-1/actions/org.wildos.settings.policy
 
 override_dh_installsystemd:

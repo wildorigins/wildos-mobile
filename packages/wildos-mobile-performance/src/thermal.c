@@ -13,6 +13,10 @@
 //   hottest other zone for the chip's. Each step lowers the big and middle
 //   clusters' and the GPU's top speed; the kernel's own trips (75 to 110 C)
 //   only protect the chip, never the hand holding it.
+// - Where a device sets thermal_chip, the chip has a controller instead of
+//   steps. A chip heats and cools by 30 C within seconds, so fixed steps
+//   swung the 6T between full speed and a fifth of it under load; holding
+//   it at one temperature did 23% more work, evenly.
 #include "perfd.h"
 
 #include <dirent.h>
@@ -51,7 +55,10 @@ struct guarded {
 
 static struct guarded guarded[MAX_GUARDED];
 static int64_t guard_last;
-static int64_t thermal_at, guard_at;
+static int64_t thermal_at, guard_at, uclamp_at;
+// The big cluster's top speed under the chip controller, in percent.
+static int chip_pct = 100;
+static int chip_c;
 
 static long read_long(const char *path)
 {
@@ -137,7 +144,8 @@ static void cap_policy(int i, int pct)
 
 static void apply_level(int l)
 {
-    cap_policy(big, cfg.thermal_big[l]);
+    int pct = cfg.thermal_big[l];
+    cap_policy(big, pct < chip_pct ? pct : chip_pct);
     cap_policy(mid, cfg.thermal_mid[l]);
     if (gpu_max[0]) {
         char value[32];
@@ -160,14 +168,59 @@ static int step_for(int value, const int *steps, int n, int current)
     return held >= current ? current : held;
 }
 
-static void thermal_tick(void)
+// The phone's own battery: by name, or by type where the gauge is named after
+// its chip (bq27411-0 on the 6T). Scope Device is a mouse's or a pen's.
+static long battery_temp(void)
 {
     long bat = LONG_MIN;
     glob_t g;
     if (glob("/sys/class/power_supply/*battery*/temp", 0, NULL, &g) == 0) {
         bat = read_long(g.gl_pathv[0]);
         globfree(&g);
+        return bat;
     }
+    if (glob("/sys/class/power_supply/*/temp", 0, NULL, &g) != 0)
+        return bat;
+    for (size_t i = 0; i < g.gl_pathc && bat == LONG_MIN; i++) {
+        char path[300], value[32];
+        int dir = (int)(strrchr(g.gl_pathv[i], '/') - g.gl_pathv[i]);
+        snprintf(path, sizeof path, "%.*s/type", dir, g.gl_pathv[i]);
+        if (read_file(path, value, sizeof value) <= 0 || strncmp(value, "Battery", 7))
+            continue;
+        snprintf(path, sizeof path, "%.*s/scope", dir, g.gl_pathv[i]);
+        if (read_file(path, value, sizeof value) > 0 && !strncmp(value, "Device", 6))
+            continue;
+        bat = read_long(g.gl_pathv[i]);
+    }
+    globfree(&g);
+    return bat;
+}
+
+static void chip_tick(int soc_c)
+{
+    int over = soc_c - cfg.thermal_chip, next = chip_pct;
+    if (over > 0)
+        next -= over > 5 ? 12 : 2 + 2 * over;
+    else if (over < -3)
+        next += 4;
+    if (next < cfg.thermal_chip_min)
+        next = cfg.thermal_chip_min;
+    if (next > 100)
+        next = 100;
+    if (next == chip_pct)
+        return;
+    if (chip_pct == 100)
+        log_info("chip at %d C: easing the big cores to hold %d C", soc_c, cfg.thermal_chip);
+    else if (next == 100)
+        log_info("chip at %d C: big cores at full speed again", soc_c);
+    chip_pct = next;
+    apply_level(level);
+}
+
+static void thermal_tick(void)
+{
+    long bat = battery_temp();
+    glob_t g;
     long soc = LONG_MIN;
     if (glob("/sys/class/thermal/thermal_zone*", 0, NULL, &g) == 0) {
         for (size_t i = 0; i < g.gl_pathc; i++) {
@@ -187,7 +240,12 @@ static void thermal_tick(void)
     int bat_c = bat == LONG_MIN ? 0 : (int)(bat / 10);
     int soc_c = soc == LONG_MIN ? 0 : (int)(soc / 1000);
     int l = step_for(bat_c, cfg.thermal_case, cfg.n_thermal_steps, level);
-    int s = step_for(soc_c, cfg.thermal_soc, cfg.n_thermal_steps, level);
+    int s = 0;
+    chip_c = soc_c;
+    if (cfg.thermal_chip)
+        chip_tick(soc_c);
+    else
+        s = step_for(soc_c, cfg.thermal_soc, cfg.n_thermal_steps, level);
     int next = l > s ? l : s;
     if (next == level)
         return;
@@ -301,33 +359,49 @@ static void system_uclamp(const char *value)
 void thermal_start(void)
 {
     find_policies();
-    char value[16];
-    snprintf(value, sizeof value, "%d.00", cfg.sys_uclamp_max);
-    system_uclamp(value);
     level = 0;
+    chip_pct = 100;
     thermal_at = guard_at = now_ms();
+    // The start is system services: they get the big cores until it is over.
+    uclamp_at = thermal_at + 20000;
     log_info("thermal: %d clusters (big %d, middle %d)%s, system services at most %d%% of a big core",
              n_policies, big, mid, gpu_max[0] ? ", GPU" : "", cfg.sys_uclamp_max);
 }
 
 void thermal_stop(void)
 {
+    chip_pct = 100;
     apply_level(0);
     system_uclamp("max");
 }
 
 int64_t thermal_next(void)
 {
-    return thermal_at < guard_at ? thermal_at : guard_at;
+    int64_t next = thermal_at < guard_at ? thermal_at : guard_at;
+    return uclamp_at && uclamp_at < next ? uclamp_at : next;
+}
+
+// The next reading was set for a dark phone, up to 30 s away.
+void thermal_screen_on(void)
+{
+    thermal_at = now_ms();
 }
 
 void thermal_run(int64_t now)
 {
+    if (uclamp_at && now >= uclamp_at) {
+        char value[16];
+        snprintf(value, sizeof value, "%d.00", cfg.sys_uclamp_max);
+        system_uclamp(value);
+        uclamp_at = 0;
+    }
     if (now >= thermal_at) {
         thermal_tick();
         // Every few seconds while the screen is on (a game heats the phone
         // fast); with it off nothing heats it quickly but charging.
-        thermal_at = now + (shell.screen_on ? 5000 : 30000);
+        // A warm chip under the controller is read every second.
+        bool warm = cfg.thermal_chip && (chip_pct < 100 || chip_c >= cfg.thermal_chip - 25);
+        thermal_at = now + (warm ? 1000 : shell.screen_on ? 5000 : 30000);
     }
     if (now >= guard_at) {
         guard_tick(now);

@@ -6,6 +6,7 @@ lib/rauc-service usr/lib/wildos/update/
 lib/boot-health usr/lib/wildos/update/
 lib/factory-reset usr/lib/wildos/update/
 lib/pin-sync usr/lib/wildos/update/
+lib/bundlefetch.py usr/lib/wildos/update/
 conf/update.conf usr/lib/wildos/update/
 initramfs/hooks/wildos-system usr/share/initramfs-tools/hooks/
 initramfs/scripts/init-top/wildos-root usr/share/initramfs-tools/scripts/init-top/

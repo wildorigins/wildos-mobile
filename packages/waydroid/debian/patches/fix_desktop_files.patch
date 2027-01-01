@@ -1,0 +1,30 @@
+Description: Fix the desktop files
+
+Author: Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>
+
+Forwarded: no
+
+diff --git a/data/Waydroid.desktop b/data/Waydroid.desktop
+index 4d10344..dc74e52 100644
+--- a/data/Waydroid.desktop
++++ b/data/Waydroid.desktop
+@@ -6,6 +6,7 @@ Icon=waydroid
+ Categories=X-WayDroid-App;Utility;
+ Actions=stop;initialize;
+ X-Purism-FormFactor=Workstation;Mobile;
++Keywords=development;virtual machine;vm;
+ 
+ [Desktop Action stop]
+ Name=Stop Waydroid
+diff --git a/data/waydroid.market.desktop b/data/waydroid.market.desktop
+index 70e5bc5..6d469cf 100644
+--- a/data/waydroid.market.desktop
++++ b/data/waydroid.market.desktop
+@@ -4,7 +4,6 @@ Comment=Android Market Protocol Handler
+ Exec=waydroid app intent android.intent.action.VIEW %u
+ Icon=waydroid
+ Type=Application
+-Encoding=UTF-8
+ Terminal=false
+ NoDisplay=true
+ Categories=Utility;

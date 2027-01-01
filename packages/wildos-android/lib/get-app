@@ -70,7 +70,10 @@ def check_cancel():
 def watch_stdin():
     def run():
         try:
-            while sys.stdin.buffer.read(4096):
+            # The file descriptor itself, not sys.stdin: a thread blocked in
+            # the buffered reader holds its lock, and Python aborted at exit
+            # waiting for it (the Store saw a crash after a good install).
+            while os.read(0, 4096):
                 pass
         except OSError:
             pass

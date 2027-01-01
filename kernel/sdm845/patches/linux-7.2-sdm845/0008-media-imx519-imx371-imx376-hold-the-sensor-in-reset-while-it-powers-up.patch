@@ -1,0 +1,96 @@
+From: Wild OS
+Subject: [PATCH] media: imx519, imx371, imx376: hold the sensor in reset while it powers up
+
+The 6T's main camera (IMX519) went missing on some starts: its first
+CCI read timed out ("master 0 queue 0 timeout", "failed to read chip id
+519, with error -110"), so camss never completed its graph and libcamera
+found no camera at all. It failed in two of three binds when the shared
+1.8 V camera IO rail (LVS1) had been switched off by another sensor less
+than about three seconds earlier, which is what happens at boot when
+the three sensors and both lens drivers probe together, and never when
+that rail had been off for longer or stayed on.
+
+The drivers ask for the reset line already released (GPIOD_OUT_LOW on
+an active low XCLR), so the sensor's supplies came up with XCLR high and
+the part relied on its own power on reset, which a rail that has not
+fully discharged does not give. The IMX519 also released XCLR straight
+after the regulators reported on, with no time for the fixed rails
+(declared without a ramp) to settle.
+
+Request XCLR asserted, as imx219 and imx412 do, keep it asserted while
+the IMX519's supplies come up and give them a millisecond before the
+clock and the release. The IMX371 and IMX376 already wait 400 us before
+releasing XCLR; only their request changes.
+
+
+diff --git a/drivers/media/i2c/imx371.c b/drivers/media/i2c/imx371.c
+index c2a6ce2..e7c921b 100644
+--- a/drivers/media/i2c/imx371.c
++++ b/drivers/media/i2c/imx371.c
+@@ -1309,7 +1309,7 @@ static int imx371_probe(struct i2c_client *client)
+ 
+ 	/* request optional reset pin */
+ 	imx371->reset_gpio = devm_gpiod_get_optional(&client->dev, "reset",
+-						     GPIOD_OUT_LOW);
++						     GPIOD_OUT_HIGH);
+ 	if (IS_ERR(imx371->reset_gpio))
+ 		return PTR_ERR(imx371->reset_gpio);
+ 
+diff --git a/drivers/media/i2c/imx376.c b/drivers/media/i2c/imx376.c
+index 21d5398..b24c0c2 100644
+--- a/drivers/media/i2c/imx376.c
++++ b/drivers/media/i2c/imx376.c
+@@ -1439,7 +1439,7 @@ static int imx376_probe(struct i2c_client *client)
+ 
+ 	/* request optional reset pin */
+ 	imx376->reset_gpio = devm_gpiod_get_optional(&client->dev, "reset",
+-						     GPIOD_OUT_LOW);
++						     GPIOD_OUT_HIGH);
+ 	if (IS_ERR(imx376->reset_gpio))
+ 		return PTR_ERR(imx376->reset_gpio);
+ 
+diff --git a/drivers/media/i2c/imx519.c b/drivers/media/i2c/imx519.c
+index 4834d68..58aa25b 100644
+--- a/drivers/media/i2c/imx519.c
++++ b/drivers/media/i2c/imx519.c
+@@ -964,6 +964,8 @@ static const char * const imx519_supply_name[] = {
+  */
+ #define IMX519_XCLR_MIN_DELAY_US	8000
+ #define IMX519_XCLR_DELAY_RANGE_US	1000
++/* The fixed camera rails declare no ramp time of their own. */
++#define IMX519_SUPPLY_SETTLE_US		1000
+ 
+ struct imx519 {
+ 	struct v4l2_subdev sd;
+@@ -1556,6 +1558,13 @@ static int imx519_power_on(struct device *dev)
+ 	struct imx519 *imx519 = to_imx519(sd);
+ 	int ret;
+ 
++	/*
++	 * XCLR stays low until every supply has settled: a sensor whose rails
++	 * were only just cut, and so never fell to zero, otherwise comes up
++	 * half reset and holds the CCI bus.
++	 */
++	gpiod_set_value_cansleep(imx519->reset_gpio, 1);
++
+ 	ret = regulator_bulk_enable(ARRAY_SIZE(imx519_supply_name),
+ 				    imx519->supplies);
+ 	if (ret) {
+@@ -1564,6 +1573,8 @@ static int imx519_power_on(struct device *dev)
+ 		return ret;
+ 	}
+ 
++	usleep_range(IMX519_SUPPLY_SETTLE_US, 2 * IMX519_SUPPLY_SETTLE_US);
++
+ 	ret = clk_prepare_enable(imx519->xclk);
+ 	if (ret) {
+ 		dev_err(&client->dev, "%s: failed to enable clock\n",
+@@ -1928,7 +1939,7 @@ static int imx519_probe(struct i2c_client *client)
+ 
+ 	/* Request optional enable pin */
+ 	imx519->reset_gpio = devm_gpiod_get_optional(dev, "reset",
+-						     GPIOD_OUT_LOW);
++						     GPIOD_OUT_HIGH);
+ 
+ 	/*
+ 	 * The sensor must be powered for imx519_identify_module()

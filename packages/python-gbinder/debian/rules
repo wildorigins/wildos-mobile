@@ -1,0 +1,16 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+include /usr/share/dpkg/architecture.mk
+
+# setup.py runs plain pkg-config; cross-built, it has to find arm64's
+# libgbinder and glib, not the build machine's.
+ifneq ($(DEB_BUILD_GNU_TYPE),$(DEB_HOST_GNU_TYPE))
+export PKG_CONFIG_LIBDIR = /usr/lib/$(DEB_HOST_MULTIARCH)/pkgconfig:/usr/share/pkgconfig
+endif
+
+%:
+	dh $@ --buildsystem=pybuild
+
+execute_after_dh_auto_clean:
+	$(RM) gbinder.c

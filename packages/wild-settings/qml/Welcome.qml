@@ -635,6 +635,11 @@ Item {
         shellConf.setValue("privacy/crashReports", crash)
         Updates.night = autoUp
         Sys.start("timedatectl", ["set-ntp", autoTime ? "true" : "false"], () => {})
+        // A fresh phone is on UTC. The zone comes from the mobile network or
+        // the Wi-Fi country, else the language picked on the first screen
+        // (only when picked: the default says nothing about where you are).
+        Sys.start("/usr/libexec/wild-settings/wild-timezone",
+                  ["apply", "--locale", langPicked ? Device.formats : ""], () => {})
     }
     Screen {
         name: "privacy"
@@ -1294,6 +1299,7 @@ Item {
     // sheet opens: Device.languages asks localectl, and reading it again on
     // every language change would loop.
     property var langList: []
+    property bool langPicked: false
     SetupSheet {
         title: qsTr("Language")
         open: page.sheet === "lang"
@@ -1321,7 +1327,7 @@ Item {
                         color: "#8fb4ff"
                         opacity: modelData.id.split(".")[0] === Device.language.split(".")[0] ? 1 : 0
                     }
-                    onClicked: { Device.setLanguage(modelData.id); page.sheet = "" }
+                    onClicked: { Device.setLanguage(modelData.id); page.langPicked = true; page.sheet = "" }
                 }
             }
         }

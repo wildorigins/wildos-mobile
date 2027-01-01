@@ -1,0 +1,6 @@
+Version: 5
+Template: Github
+Owner: waydroid
+Project: waydroid
+Dversion-Mangle: auto
+Repacksuffix: +ds

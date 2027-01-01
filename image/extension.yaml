@@ -1,0 +1,36 @@
+{{- $architecture := or .architecture "arm64" -}}
+{{- $root := or .root "extension-root.tar" -}}
+{{- $name := or .name "android" -}}
+
+# A system extension (docs/android-apps.md): what installing the
+# packages in extensions/NAME.list adds to a release's /usr, as an erofs
+# image systemd-sysext lays over that release and no other. The starting
+# tree is the release's own system image with its factory /etc and /var
+# put back (tools/build.sh extension), so the extension holds exactly
+# what that system lacks.
+
+architecture: {{ $architecture }}
+
+actions:
+  - action: unpack
+    file: {{ $root }}
+
+  - action: overlay
+    description: Stage the extension's packages
+    source: debs
+    destination: /var/cache/wildos-ext-debs
+
+  - action: overlay
+    description: Stage the extension lists
+    source: extensions
+    destination: /var/tmp/wildos-ext-lists
+
+  - action: run
+    description: Install the packages and collect what they add to /usr
+    chroot: true
+    script: scripts/extension-install.sh {{ $name }}
+
+  - action: run
+    description: Make the extension image
+    chroot: false
+    script: scripts/extension-seal.sh {{ $name }}

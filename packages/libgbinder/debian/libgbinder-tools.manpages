@@ -1,0 +1,4 @@
+debian/binder-bridge.1
+debian/binder-call.1
+debian/binder-list.1
+debian/binder-ping.1

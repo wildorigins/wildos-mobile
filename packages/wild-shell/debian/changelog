@@ -1,3 +1,11 @@
+wild-shell (0.3.98) trixie; urgency=medium
+
+  * Plugged in but still discharging (a weak USB port) the phone sleeps
+    with the screen off, as on battery. It stayed awake on any external
+    power and drained.
+
+ -- Wild OS <dev@wildos.invalid>  Sat, 19 Dec 2026 16:00:00 +0000
+
 wild-shell (0.3.97) trixie; urgency=medium
 
   * First-run setup cannot be left: no home bar, recent apps, pull-down or

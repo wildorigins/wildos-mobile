@@ -1,5 +1,6 @@
 #!/usr/bin/make -f
 include /usr/share/dpkg/architecture.mk
+QMLCACHEGEN = /usr/lib/qt6/libexec/qmlcachegen
 QMLDIR = debian/wild-ui/usr/lib/$(DEB_HOST_MULTIARCH)/qt6/qml/Wild/Ui
 
 %:
@@ -13,3 +14,10 @@ override_dh_auto_install:
 	install -m 0644 Ui/*.js $(QMLDIR)/
 	install -m 0644 icons/*.svg $(QMLDIR)/icons/
 	sh gen-qmldir.sh $(QMLDIR)
+	# Compiled next to each source: Qt loads X.qmlc instead of parsing
+	# X.qml, so no app spends its start compiling the shared controls, not
+	# even the first start after an update. Qt goes back to the source when
+	# the compiled file is from another Qt version. To try an edited .qml on
+	# a phone, delete its .qmlc.
+	cd $(QMLDIR) && ls *.qml *.js | xargs -P $(shell nproc) -I{} \
+		$(QMLCACHEGEN) --only-bytecode -o {}c {}

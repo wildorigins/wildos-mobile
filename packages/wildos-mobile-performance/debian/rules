@@ -38,6 +38,7 @@ execute_after_dh_install:
 	install -D -m 0644 systemd/user/drop/session-slice.conf $(USR)/session.slice.d/50-wildos-performance.conf
 	install -D -m 0644 systemd/user/drop/background-slice.conf $(USR)/background.slice.d/50-wildos-performance.conf
 	install -D -m 0644 systemd/user/drop/app-scope.conf $(USR)/app-.scope.d/50-wildos-performance.conf
+	install -D -m 0644 systemd/user/drop/shell-service.conf $(USR)/org.wildos.Shell.service.d/50-wildos-performance.conf
 	for s in $(USER_BACKGROUND); do \
 		install -D -m 0644 systemd/user/drop/background-service.conf $(USR)/$$s.service.d/50-wildos-background.conf; \
 	done

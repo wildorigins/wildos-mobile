@@ -49,6 +49,14 @@ Build and test:
 - [ ] The image builds: `tools/build.sh -d DEVICE -o build/release-DEVICE
       --version VERSION packages image`. VERSION sorts after every release
       already published (the default, the UTC time `YYYY.MM.DD.HHMM`, does).
+- [ ] The system extensions build for it, signed with the same keys as
+      the image: `tools/build.sh -d DEVICE -o build/release-DEVICE
+      --version VERSION packages -- libglibutil libgbinder python-gbinder
+      waydroid wildos-android` (once; they change rarely), then
+      `tools/build.sh -d DEVICE -o build/release-DEVICE --version VERSION
+      extension`. Each is built over that release's own system and merges
+      over no other, so a release without them leaves every phone that has
+      Android apps without them after the update (docs/android-apps.md).
 - [ ] The emulator suites pass on it: `tools/emu.sh test` with
       `WILDOS_EMU_IMAGE` pointing at the new image.
 - [ ] The update path passes from the previous release:
@@ -77,7 +85,11 @@ Sign and publish:
       development keys in build/keys sign nothing that leaves the
       building.
 - [ ] `tools/wild-release publish --repo DIR --release RELEASE_DIR --notes
-      ...` adds it to the update directory and signs a new index.
+      ...` adds it to the update directory and signs a new index. It also
+      copies the release's extensions to extensions/VERSION/ there
+      (ci/updates/publish-r2.sh uploads them with the bundle).
+- [ ] Nothing was built with `WILDOS_DEV_IMAGE=1` (wild-release refuses a phone
+      image with the development flag, which opens a root shell over USB).
 - [ ] Upload the directory as it is (index.json and index.json.p7s last, so
       a phone never sees an index naming a bundle that is not there yet).
 - [ ] Check from a phone, or the emulator pointed at the real server, that

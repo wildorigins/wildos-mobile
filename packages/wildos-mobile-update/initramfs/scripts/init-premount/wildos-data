@@ -61,7 +61,7 @@ while :; do
         --pbkdf argon2id --pbkdf-memory "$PBKDF_MEMORY" --pbkdf-parallel 4 \
         --pbkdf-force-iterations "$PBKDF_ITERATIONS" --label wildos-data \
         --key-file - "$DATA" &&
-        printf '%s' "$pin" | cryptsetup open --allow-discards "$DATA" data --key-file -; then
+        printf '%s' "$pin" | cryptsetup open --allow-discards --perf-no_read_workqueue "$DATA" data --key-file -; then
         break
     fi
     [ $tries -lt 3 ] || panic "Could not encrypt the data partition"

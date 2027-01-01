@@ -1,0 +1,19 @@
+Description: use nftables instead of iptables
+
+Author: Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>
+
+Forwarded: no
+
+diff --git a/Makefile b/Makefile
+index e28dc2d..c416abc 100644
+--- a/Makefile
++++ b/Makefile
+@@ -2,7 +2,7 @@ PREFIX := /usr
+ 
+ USE_SYSTEMD ?= 1
+ USE_DBUS_ACTIVATION ?= 1
+-USE_NFTABLES ?= 0
++USE_NFTABLES ?= 1
+ 
+ SYSCONFDIR := /etc
+ WAYDROID_DIR := $(PREFIX)/lib/waydroid

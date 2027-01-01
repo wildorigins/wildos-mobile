@@ -12,9 +12,10 @@ off again, for "Android apps" in the Store (docs/android-apps.md).
 install and remove run as root, only through pkexec with the
 org.wildos.android.setup polkit action; status needs no rights.
 
-Waydroid itself is not fetched: the wildos-android package depends on it,
-so it is on the phone whenever this is. The system extension that is to
-bring both onto phones without them is not built yet.
+Waydroid itself is not fetched here: this helper and Waydroid come
+together in the Android apps system extension, which the Store adds first
+with `wild-update extension add android` and takes away again after
+remove (docs/android-apps.md).
 
 install downloads the images itself instead of leaving that to
 `waydroid init`, which starts the whole 1 GB again after a cancel or a
@@ -29,6 +30,7 @@ it as root, so the Store cannot signal it, but it can close the pipe.
 """
 import configparser
 import ctypes
+import gzip
 import hashlib
 import json
 import os
@@ -78,7 +80,10 @@ def check_cancel(child=None):
 def watch_stdin():
     def run():
         try:
-            while sys.stdin.buffer.read(4096):
+            # The file descriptor itself, not sys.stdin: a thread blocked in
+            # the buffered reader holds its lock, and Python aborted at exit
+            # waiting for it (the Store saw a crash after a good install).
+            while os.read(0, 4096):
                 pass
         except OSError:
             pass
@@ -110,10 +115,31 @@ def fetch_json(url):
         return json.load(r)
 
 
-# The architecture and channel URLs as waydroid 1.6.3 works them out
-# (tools/helpers/arch.py, setup_config in tools/actions/initializer.py).
-# They must match exactly: init fetches the images again when the channel
-# in waydroid.cfg is not the one it would pick.
+# The architecture and channel URLs as our waydroid 1.6.3 works them out
+# (tools/helpers/arch.py with packages/waydroid's arm64_only patch,
+# setup_config in tools/actions/initializer.py). They must match exactly:
+# init fetches the images again when the channel in waydroid.cfg is not
+# the one it would pick.
+def kernel_runs_32bit():
+    # personality(PER_LINUX32) succeeds on the 6T's kernel, which has no
+    # CONFIG_COMPAT, and Android's arm64 image then rebooted at its first
+    # 32-bit program. The CPUs able to run them, or the kernel's own
+    # configuration, say whether it can.
+    if os.path.exists("/sys/devices/system/cpu/aarch32_el0"):
+        with open("/sys/devices/system/cpu/aarch32_el0") as f:
+            return f.read().strip() != ""
+    try:
+        with gzip.open("/proc/config.gz", "rt") as f:
+            for line in f:
+                if line.startswith("CONFIG_COMPAT=y"):
+                    return True
+                if line.startswith("# CONFIG_COMPAT is not set"):
+                    return False
+    except OSError:
+        pass
+    return True
+
+
 def waydroid_arch():
     arch = {"aarch64": "arm64", "x86_64": "x86_64", "i686": "x86",
             "armv7l": "arm", "armv8l": "arm"}.get(platform.machine())
@@ -122,8 +148,6 @@ def waydroid_arch():
     if arch == "arm64":
         if platform.architecture()[0] == "32bit":
             return "arm"
-        # The kernel has no 32-bit compat (docs/decisions.md D51 to D55),
-        # so waydroid asks for the arm64_only images.
         personality = ctypes.CDLL(None).personality
         personality.restype = ctypes.c_int
         personality.argtypes = [ctypes.c_ulong]
@@ -131,6 +155,8 @@ def waydroid_arch():
         if old == -1:
             return "arm64_only"
         personality(old)
+        if not kernel_runs_32bit():
+            return "arm64_only"
     return arch
 
 

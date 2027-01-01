@@ -4,6 +4,11 @@
 set -e
 trap 'umount /dev' EXIT
 mount -t devtmpfs none /dev
+# install-wildos.sh put a stand-in here while the packages went in.
+if [ -e /usr/sbin/update-initramfs.wildos-real ]; then
+    rm /usr/sbin/update-initramfs
+    dpkg-divert --local --rename --remove /usr/sbin/update-initramfs
+fi
 # Every file in the initramfs gets the kernel's date, so a release whose
 # initramfs inputs did not change has the same initramfs as the one before,
 # and an update does not download it again.

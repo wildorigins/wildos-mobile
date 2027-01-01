@@ -46,8 +46,13 @@ struct config {
     int n_preload_files;
     int sys_uclamp_max;
     int guard_pct;
+    int launch_boost_ms;
+    char realtime[MAX_LIST][64];
+    int n_realtime;
     int guard_window_s;
     int thermal_hysteresis;
+    int thermal_chip;
+    int thermal_chip_min;
     int n_thermal_steps;
     int thermal_case[MAX_STEPS];
     int thermal_soc[MAX_STEPS];
@@ -66,6 +71,7 @@ struct app {
     enum app_state state;
     int64_t bg_since;
     int64_t fg_since;
+    int64_t launch_until;
     bool frozen;
     bool sampled;
     int oom_adj;
@@ -120,6 +126,7 @@ void thermal_start(void);
 void thermal_stop(void);
 int64_t thermal_next(void);
 void thermal_run(int64_t now);
+void thermal_screen_on(void);
 
 // preload.c
 void preload_sample(const struct app *a);

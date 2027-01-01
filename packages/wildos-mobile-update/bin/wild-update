@@ -14,8 +14,22 @@
     wild-update boot              record what started (wildos-update-state.service)
     wild-update mark-good         the new system started properly (wildos-boot-good.service)
     wild-update status            print the state Settings shows
+    wild-update extension status NAME
+                                  one line of JSON: is the system extension
+                                  NAME here, merged, and on the server
+    wild-update extension add NAME [--stdin-cancel]
+                                  download, check and merge it; progress as
+                                  JSON lines (the Store, through pkexec)
+    wild-update extension remove NAME
+                                  unmerge it and delete it
+    wild-update extension boot    link the wanted extensions built for the
+                                  running release and merge them
+                                  (wildos-extensions.service, at start)
+    wild-update extension sync    fetch what boot found missing, and the
+                                  extensions for an update waiting to start
+                                  (wildos-extensions-sync.service)
 
-Root only, except status, and check --json and apply: run by the phone's
+Root only, except status, extension status, and check --json and apply: run by the phone's
 user, check --json only reads (nothing is recorded) and apply asks polkit
 (org.wildos.update, no password for the person at the phone) to run itself
 as root. The state Settings reads is
@@ -26,13 +40,17 @@ before this one can still read it after a rollback.
 
 import fcntl
 import glob
+import hashlib
 import json
 import os
+import pwd
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -44,6 +62,7 @@ STATUS = os.path.join(RUN, "status.json")
 STATE = os.path.join(VAR, "state.json")
 SETTINGS = os.path.join(VAR, "settings.json")
 INDEX_CACHE = os.path.join(VAR, "index.json")
+sys.path.insert(0, os.environ.get("WILD_UPDATE_LIB", LIB))
 
 
 def log(*args):
@@ -156,12 +175,17 @@ class Updater:
         self.state = load(STATE, {})
         self.settings = load(SETTINGS, {"night": False, "mobile": False})
         self.status = load(STATUS, {})
+        self.publish_lock = threading.Lock()
 
     # What Settings shows. Everything is rebuilt from the persistent state
     # plus what is happening now.
     def publish(self, **live):
         if self.readonly:
             return
+        with self.publish_lock:
+            self.publish_now(**live)
+
+    def publish_now(self, **live):
         st = {
             "installed": {"version": self.version, "name": self.rel.get("PRETTY_NAME", "Wild OS"),
                           "slot": self.current_slot()},
@@ -217,7 +241,7 @@ class Updater:
             raise ValueError("too large: " + url)
         return data
 
-    def verify(self, data, sig):
+    def verify(self, data, sig, what="the update index"):
         """The index must be signed by a key the system image trusts."""
         with tempfile.TemporaryDirectory() as d:
             dp, sp = os.path.join(d, "index.json"), os.path.join(d, "index.json.p7s")
@@ -230,7 +254,7 @@ class Updater:
                                 "-purpose", "any", "-out", os.devnull],
                                capture_output=True, text=True)
             if r.returncode != 0:
-                raise ValueError("the update index is not signed by Wild OS: " + r.stderr.strip())
+                raise ValueError(what + " is not signed by Wild OS: " + r.stderr.strip())
 
     def server(self):
         base = self.conf["SERVER"].rstrip("/")
@@ -298,10 +322,14 @@ class Updater:
             return None
 
     def download(self):
-        offer = self.state.get("offer")
+        # Always ask the server first: the offer kept from an earlier check
+        # may have been replaced since, and Settings' own checks are read
+        # only, so they never refresh it (a phone offered 1147 installed
+        # 1727, the release before it).
+        offer = self.check(quiet=True)
         if not offer:
-            offer = self.check(quiet=True)
-        if not offer:
+            if self.state.get("error"):
+                return 1
             log("nothing to install")
             return 0
         if self.state.get("pending", {}).get("version") == offer["version"]:
@@ -309,10 +337,62 @@ class Updater:
             return 0
         url = self.server() + "/" + offer["bundle"]
         self.publish(state="downloading", progress=0, step="Starting")
+        # A phone that sleeps with its screen off stops the download half
+        # way, and RAUC cannot be stopped cleanly while it waits on the
+        # network; the shell's suspend respects this lock.
+        with SleepLock("Installing Wild OS " + offer["version"]):
+            return self.install(offer, url)
+
+    def install(self, offer, url):
         # Streaming installs read the bundle through the kernel's network
         # block device.
         subprocess.run(["modprobe", "nbd"], capture_output=True)
-        info = subprocess.run(["rauc", "info", "--output-format=json", url],
+        slot = self.current_slot()
+        target = "b" if slot == "a" else "a"
+        source, stop, dl, base = url, None, None, 0
+        try:
+            import bundlefetch
+            cache = os.path.join(VAR, "download", os.path.basename(offer["bundle"]))
+            # A half-fetched release the server no longer offers is never
+            # finished.
+            for old in glob.glob(os.path.join(VAR, "download", "*")):
+                if not os.path.basename(old).startswith(os.path.basename(cache)):
+                    try:
+                        os.unlink(old)
+                    except OSError as e:
+                        log("could not clear an old download:", e)
+            self.publish(state="downloading", progress=1, step="Preparing")
+            dl = bundlefetch.Download(url, cache, self.conf["KEYRING"], self.conf["RAUC_CONF"], slot, log=log)
+            dl.plan(slot)
+            shown = [-1]
+
+            def progress(done, want):
+                pct = 2 + 83 * done // max(want, 1)
+                # Called from every download thread; Settings needs a step
+                # in the percentage, not one per request.
+                if pct != shown[0]:
+                    shown[0] = pct
+                    self.publish(state="downloading", progress=pct,
+                                 step=f"Downloading {done >> 20} of {want >> 20} MB")
+            dl.progress = progress
+            dl.fetch()
+            if dl.datadir:
+                dl.seed_rauc(os.path.join(dl.datadir, "central.raucs"))
+            source, stop = dl.serve()
+            base = 85
+        except Exception as e:  # noqa: BLE001 - streaming from the server still works
+            log("could not fetch the update ahead, streaming it instead:", e)
+            if dl:
+                dl.cache.close()
+            dl = None
+        try:
+            return self.run_rauc(offer, source, target, base, dl)
+        finally:
+            if stop:
+                stop()
+
+    def run_rauc(self, offer, source, target, base, dl):
+        info = subprocess.run(["rauc", "info", "--output-format=json", source],
                               capture_output=True, text=True)
         if info.returncode == 0:
             meta = json.loads(info.stdout)
@@ -321,20 +401,36 @@ class Updater:
         else:
             return self.fail("could not read the update: " + info.stderr.strip().splitlines()[-1:][0]
                              if info.stderr.strip() else "could not read the update")
-        target = "b" if self.current_slot() == "a" else "a"
-        p = subprocess.Popen(["rauc", "install", url], stdout=subprocess.PIPE,
+        # Streaming straight from the server, RAUC's own percentage stands
+        # still for the whole download ("Copying image"): the bytes the
+        # network block device has read say how far it is.
+        watch = None if dl else NbdProgress(lambda p: self.publish(
+            state="downloading", progress=p, step="Downloading"), offer.get("size") or 0)
+        p = subprocess.Popen(["rauc", "install", source], stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True)
         last = ""
         for line in p.stdout:
             line = line.rstrip()
             m = re.match(r"\s*(\d+)%\s+(.*)", line)
             if m:
-                step = m.group(2)
-                self.publish(state="downloading", progress=int(m.group(1)), step=step)
+                pct = base + int(m.group(1)) * (100 - base) // 100
+                if watch:
+                    pct = watch.seen(pct)
+                self.publish(state="downloading", progress=pct, step=m.group(2))
             elif line:
                 last = line
-        if p.wait() != 0:
+        rc = p.wait()
+        if watch:
+            watch.stop()
+        if dl:
+            log(f"RAUC read {dl.misses} ranges ({dl.missed} bytes) the plan had not fetched")
+        if rc != 0:
+            if dl:
+                # A copy RAUC could not use is not kept for the next try.
+                dl.cache.discard()
             return self.fail("the update did not install: " + last)
+        if dl:
+            dl.cache.discard()
         self.state.setdefault("slots", {})[target] = offer["version"]
         self.state.update(pending={"version": offer["version"], "slot": target,
                                    "from": self.version, "installed": int(time.time())},
@@ -342,6 +438,9 @@ class Updater:
         self.keep()
         self.publish()
         log(f"{offer['version']} is installed in slot {target}; it starts at the next restart")
+        # Android apps (or any extension the person has) must be there when
+        # the new system starts: each is built for one release only.
+        Extensions(self).sync(quiet=True)
         return 0
 
     def fail(self, msg):
@@ -441,6 +540,473 @@ class Updater:
         return 0
 
 
+class SleepLock:
+    """A logind block on sleep for as long as the with block runs."""
+
+    def __init__(self, why):
+        self.why = why
+        self.proc = None
+
+    def __enter__(self):
+        try:
+            self.proc = subprocess.Popen(["systemd-inhibit", "--what=sleep", "--mode=block",
+                                          "--who=Wild OS updates", "--why=" + self.why, "cat"],
+                                         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                         stderr=subprocess.DEVNULL)
+        except OSError as e:
+            log("could not keep the phone awake:", e)
+        return self
+
+    def __exit__(self, *exc):
+        if self.proc:
+            self.proc.stdin.close()
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        return False
+
+
+class NbdProgress:
+    """How far a streamed download is, from the bytes the network block
+    devices have read since it started, against the expected download."""
+
+    def __init__(self, publish, expected):
+        self.publish = publish
+        self.expected = expected
+        self.start = self.read_bytes()
+        self.last = 0
+        self.lock = threading.Lock()
+        self.done = threading.Event()
+        threading.Thread(target=self.run, daemon=True).start()
+
+    @staticmethod
+    def read_bytes():
+        n = 0
+        for f in glob.glob("/sys/block/nbd*/stat"):
+            try:
+                n += int(open(f).read().split()[2]) * 512
+            except (OSError, ValueError, IndexError):
+                pass
+        return n
+
+    def percent(self):
+        if self.expected <= 0:
+            return 0
+        # The estimate leaves out the dm-verity tree and whole-block reads,
+        # so it stops short of the end rather than sitting at 100%.
+        return min(95, 2 + 93 * max(0, self.read_bytes() - self.start) // self.expected)
+
+    def seen(self, pct):
+        with self.lock:
+            self.last = max(self.last, pct, self.percent())
+            return self.last
+
+    def run(self):
+        while not self.done.wait(2):
+            with self.lock:
+                p = self.percent()
+                if p <= self.last:
+                    continue
+                self.last = p
+            self.publish(p)
+
+    def stop(self):
+        self.done.set()
+
+
+# System extensions (docs/android-apps.md): optional parts of the system,
+# such as Android apps, built with each release and laid over its /usr by
+# systemd-sysext. Each is built for one release and merges over that one
+# only, so the files are kept per release and linked at every start.
+EXT_DIR = "/var/lib/wildos/extensions"
+EXT_WANTED = os.path.join(EXT_DIR, "wanted.json")
+EXT_RUN = "/run/extensions"
+EXTENSIONS = ("android",)
+EXT_SUFFIXES = (".raw", ".verity", ".roothash")
+CANCELLED = 130
+
+
+class Cancelled(Exception):
+    pass
+
+
+def say(**fields):
+    print(json.dumps(fields), flush=True)
+
+
+def sha256_path(path, cancel=None):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            if cancel is not None and cancel.is_set():
+                raise Cancelled()
+            h.update(chunk)
+    return h.hexdigest()
+
+
+class Extensions:
+    def __init__(self, updater):
+        self.u = updater
+        self.version = updater.version
+        self.cancel = threading.Event()
+
+    @staticmethod
+    def check_name(name):
+        if name not in EXTENSIONS:
+            raise ValueError("there is no system extension called " + repr(name))
+
+    def wanted(self):
+        return load(EXT_WANTED, {})
+
+    def set_wanted(self, name, on):
+        w = self.wanted()
+        if on:
+            w[name] = {"since": int(time.time())}
+        else:
+            w.pop(name, None)
+        os.makedirs(EXT_DIR, mode=0o755, exist_ok=True)
+        save(EXT_WANTED, w, 0o644)
+
+    def folder(self, version):
+        return os.path.join(EXT_DIR, version)
+
+    def base(self, version, name):
+        return os.path.join(self.folder(version), "wildos-" + name)
+
+    def present(self, version, name):
+        return all(os.path.isfile(self.base(version, name) + s) for s in EXT_SUFFIXES)
+
+    def merged(self, name):
+        return os.path.exists("/usr/lib/extension-release.d/extension-release.wildos-" + name)
+
+    def url(self, version, name, file):
+        return "%s/extensions/%s/%s" % (self.u.server(), version, file)
+
+    def manifest(self, version, name):
+        """NAME.json for VERSION, its signature checked against the keyring
+        in the system image and its fields against this phone."""
+        try:
+            data = self.u.fetch(self.url(version, name, name + ".json"), 1 << 16)
+            sig = self.u.fetch(self.url(version, name, name + ".json.p7s"), 1 << 16)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise
+        self.u.verify(data, sig, "the " + name + " extension")
+        m = json.loads(data)
+        if m.get("format") != 1 or m.get("name") != name:
+            raise ValueError("the " + name + " extension's description is not one this system reads")
+        if m.get("compatible") != compatible(self.u.conf):
+            raise ValueError("the " + name + " extension on the server is for another device")
+        if m.get("version") != version:
+            raise ValueError("the " + name + " extension on the server is for another release")
+        if not re.fullmatch(r"[0-9a-f]{64}", m.get("roothash", "")):
+            raise ValueError("the " + name + " extension's description has no root hash")
+        return m
+
+    def download(self, url, dest, size, sha, before, total):
+        """Into dest, carrying on from dest.part, checked against sha."""
+        part = dest + ".part"
+        failures = 0
+        last = 0.0
+        while True:
+            have = os.path.getsize(part) if os.path.exists(part) else 0
+            if have > size:
+                os.remove(part)
+                have = 0
+            if have == size:
+                break
+            headers = {"User-Agent": "wild-update/1"}
+            if have:
+                headers["Range"] = "bytes=%d-" % have
+            try:
+                req = urllib.request.Request(url, headers=headers)
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    if have and r.status != 206:
+                        have = 0
+                    with open(part, "ab" if have else "wb") as f:
+                        while True:
+                            if self.cancel.is_set():
+                                raise Cancelled()
+                            block = r.read(1 << 18)
+                            if not block:
+                                break
+                            if have + len(block) > size:
+                                raise ValueError("the download is larger than it should be")
+                            f.write(block)
+                            have += len(block)
+                            failures = 0
+                            now = time.monotonic()
+                            if now - last >= 0.5:
+                                last = now
+                                say(stage="download", done=before + have, total=total)
+            except (OSError, urllib.error.URLError) as e:
+                failures += 1
+                if failures > 5:
+                    raise ValueError("the download stopped (%s); it carries on from there next time" % e)
+                time.sleep(2 * failures)
+        say(stage="download", done=before + size, total=total)
+        say(stage="verify")
+        if sha256_path(part, self.cancel) != sha:
+            os.remove(part)
+            raise ValueError("the download was damaged, so it was deleted; try again")
+        os.chmod(part, 0o644)
+        os.replace(part, dest)
+
+    def fetch(self, version, name, m=None):
+        """The extension's files for VERSION into its folder, unless there."""
+        if self.present(version, name):
+            return True
+        m = m or self.manifest(version, name)
+        if m is None:
+            return False
+        folder = self.folder(version)
+        os.makedirs(folder, mode=0o755, exist_ok=True)
+        os.chmod(EXT_DIR, 0o755)
+        files = [("wildos-%s%s" % (name, s)) for s in (".raw", ".verity")]
+        for f in files:
+            if f not in m.get("files", {}):
+                raise ValueError("the " + name + " extension's description does not list " + f)
+        need = sum(m["files"][f]["size"] for f in files)
+        if shutil.disk_usage(EXT_DIR).free < need + (64 << 20):
+            raise ValueError("not enough space: %d MB free is needed" % ((need >> 20) + 64))
+        before = 0
+        for f in files:
+            dest = os.path.join(folder, f)
+            info = m["files"][f]
+            if not (os.path.isfile(dest) and os.path.getsize(dest) == info["size"]
+                    and sha256_path(dest, self.cancel) == info["sha256"]):
+                self.download(self.url(version, name, f), dest, info["size"], info["sha256"], before, need)
+            before += info["size"]
+        # Written last: the roothash file is what makes the files count as
+        # there (present()), and dm-verity checks every block against it.
+        tmp = self.base(version, name) + ".roothash.new"
+        with open(tmp, "w") as fh:
+            fh.write(m["roothash"] + "\n")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, self.base(version, name) + ".roothash")
+        return True
+
+    def link(self):
+        """Links in /run/extensions for the wanted extensions built for the
+        running release; any other link there of ours goes. Returns whether
+        anything changed."""
+        changed = False
+        want = {}
+        for name in self.wanted():
+            if name in EXTENSIONS and self.present(self.version, name):
+                want[name] = self.base(self.version, name)
+        os.makedirs(EXT_RUN, mode=0o755, exist_ok=True)
+        for entry in os.listdir(EXT_RUN):
+            m = re.fullmatch(r"wildos-([a-z0-9]+)(\.raw|\.verity|\.roothash)", entry)
+            if m and m.group(1) not in want:
+                os.remove(os.path.join(EXT_RUN, entry))
+                changed = True
+        for name, base in want.items():
+            for suffix in EXT_SUFFIXES:
+                link = os.path.join(EXT_RUN, "wildos-" + name + suffix)
+                if os.path.islink(link) and os.readlink(link) == base + suffix:
+                    continue
+                tmp = link + ".new"
+                if os.path.lexists(tmp):
+                    os.remove(tmp)
+                os.symlink(base + suffix, tmp)
+                os.replace(tmp, link)
+                changed = True
+        return changed
+
+    def refresh(self, at_boot=False):
+        r = subprocess.run(["systemd-sysext", "refresh"], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise ValueError("the system extensions could not be merged: " + r.stderr.strip())
+        if at_boot:
+            return
+        # Running services read what they need from /usr once: the system
+        # bus its policies and services, and the person's own service
+        # manager its units. systemd itself reloads (EXTENSION_RELOAD_MANAGER
+        # in the extension). polkitd is not restarted, since ModemManager
+        # requires it and would stop with it: a rule in wildos-mobile-base
+        # lets the extension's helpers through pkexec until it next starts.
+        subprocess.run(["busctl", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                        "org.freedesktop.DBus", "ReloadConfig"], capture_output=True)
+        for d in glob.glob("/run/user/[0-9]*"):
+            try:
+                user = pwd.getpwuid(int(os.path.basename(d))).pw_name
+            except (KeyError, ValueError):
+                continue
+            subprocess.run(["systemctl", "--user", "--machine=%s@.host" % user, "daemon-reload"],
+                           capture_output=True, timeout=30)
+
+    def prune(self):
+        """Keeps the files for this release and for the one in the other
+        slot (an update waiting, or the release a rollback returns to)."""
+        keep = {self.version}
+        keep.update(v for v in self.u.state.get("slots", {}).values() if v)
+        pending = self.u.state.get("pending") or {}
+        if pending.get("version"):
+            keep.add(pending["version"])
+        try:
+            folders = os.listdir(EXT_DIR)
+        except OSError:
+            return
+        wanted = self.wanted()
+        for v in folders:
+            path = os.path.join(EXT_DIR, v)
+            if not os.path.isdir(path):
+                continue
+            for entry in os.listdir(path):
+                name = re.sub(r"^wildos-([a-z0-9]+)\..*$", r"\1", entry)
+                if v not in keep or name not in wanted:
+                    os.remove(os.path.join(path, entry))
+            if not os.listdir(path):
+                os.rmdir(path)
+
+    # The commands.
+    def status(self, name):
+        st = {"name": name, "version": self.version, "wanted": name in self.wanted(),
+              "present": self.present(self.version, name), "merged": self.merged(name),
+              "available": None, "size": 0, "partialBytes": 0, "error": ""}
+        for suffix in (".raw", ".verity"):
+            for p in (self.base(self.version, name) + suffix + ".part", self.base(self.version, name) + suffix):
+                if os.path.isfile(p) and not st["present"]:
+                    st["partialBytes"] += os.path.getsize(p)
+        if st["present"]:
+            st["available"] = True
+            st["size"] = sum(os.path.getsize(self.base(self.version, name) + s) for s in (".raw", ".verity"))
+        else:
+            try:
+                m = self.manifest(self.version, name)
+                st["available"] = m is not None
+                if m:
+                    st["size"] = sum(f["size"] for f in m["files"].values())
+            except (OSError, ValueError, urllib.error.URLError) as e:
+                if isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError):
+                    e = ValueError("could not reach the update server: " + str(e.reason))
+                st["error"] = str(e)
+        print(json.dumps(st))
+        return 0
+
+    def add(self, name):
+        say(stage="check")
+        if not self.version:
+            raise ValueError("this system has no release version, so it has no extensions")
+        if not self.fetch(self.version, name):
+            raise ValueError("the " + name + " extension is not on the update server for " + self.version)
+        say(stage="merge")
+        self.set_wanted(name, True)
+        self.link()
+        self.refresh()
+        if not self.merged(name):
+            raise ValueError("the " + name + " extension did not merge; the journal says why")
+        self.prune()
+        say(stage="done")
+        return 0
+
+    def remove(self, name):
+        say(stage="remove")
+        self.set_wanted(name, False)
+        self.link()
+        self.refresh()
+        self.prune()
+        say(stage="done")
+        return 0
+
+    def boot(self):
+        """At start, before sysinit: merges what is wanted and here for this
+        release. A wanted extension missing for it is fetched later, once
+        there is a network (sync)."""
+        if not self.wanted():
+            return 0
+        self.link()
+        self.refresh(at_boot=True)
+        return 0
+
+    def sync(self, quiet=False):
+        wanted = [n for n in self.wanted() if n in EXTENSIONS]
+        if not wanted:
+            return 0
+        versions = [self.version]
+        pending = (self.u.state.get("pending") or {}).get("version")
+        if pending and pending != self.version:
+            versions.append(pending)
+        status = 0
+        for name in wanted:
+            for v in versions:
+                try:
+                    if not self.present(v, name):
+                        if self.fetch(v, name):
+                            log(f"the {name} extension for {v} is here")
+                        else:
+                            log(f"the {name} extension for {v} is not on the update server")
+                            status = 1
+                except (OSError, ValueError, urllib.error.URLError, Cancelled) as e:
+                    log(f"could not fetch the {name} extension for {v}:", e)
+                    status = 1
+        if self.link() or not all(self.merged(n) for n in wanted if self.present(self.version, n)):
+            try:
+                self.refresh()
+            except ValueError as e:
+                log(e)
+                status = 1
+        self.prune()
+        return 0 if quiet else status
+
+
+def extension_main(argv):
+    """wild-update extension ...: status runs as anyone; the rest as root."""
+    sub = argv[1] if len(argv) > 1 else ""
+    name = argv[2] if len(argv) > 2 else ""
+    if sub in ("status", "add", "remove"):
+        try:
+            Extensions.check_name(name)
+        except ValueError as e:
+            print("wild-update:", e, file=sys.stderr)
+            return 2
+    if sub == "status":
+        return Extensions(Updater(readonly=True)).status(name)
+    if os.geteuid() != 0:
+        print("wild-update: run as root", file=sys.stderr)
+        return 1
+    if os.environ.get("PKEXEC_UID") and sub not in ("add", "remove"):
+        print("wild-update: extension " + sub + " is not for apps", file=sys.stderr)
+        return 1
+    os.makedirs(RUN, exist_ok=True)
+    lock = open(os.path.join(RUN, "extensions.lock"), "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    ext = Extensions(Updater(readonly=sub == "boot"))
+    if "--stdin-cancel" in argv:
+        def watch():
+            try:
+                # The file descriptor itself, not sys.stdin: a thread
+                # blocked in the buffered reader holds its lock, and Python
+                # aborted at exit waiting for it.
+                while os.read(0, 4096):
+                    pass
+            except OSError:
+                pass
+            ext.cancel.set()
+        threading.Thread(target=watch, daemon=True).start()
+    try:
+        if sub == "add":
+            return ext.add(name)
+        if sub == "remove":
+            return ext.remove(name)
+        if sub == "boot":
+            return ext.boot()
+        if sub == "sync":
+            return ext.sync()
+    except Cancelled:
+        return CANCELLED
+    except (OSError, ValueError, urllib.error.URLError) as e:
+        if isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError):
+            e = ValueError("could not reach the update server: " + str(e.reason))
+        print(str(e)[:1].upper() + str(e)[1:] + ".", file=sys.stderr)
+        return 1
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
 def on_mains():
     for d in glob.glob("/sys/class/power_supply/*"):
         try:
@@ -533,6 +1099,8 @@ def main(argv):
     if cmd == "status":
         sys.stdout.write(open(STATUS).read() if os.path.exists(STATUS) else "{}\n")
         return 0
+    if cmd == "extension":
+        return extension_main(argv)
     if cmd == "check" and "--json" in argv and os.geteuid() != 0:
         return check_json(Updater(readonly=True))
     if cmd == "apply" and os.geteuid() != 0:
@@ -564,6 +1132,9 @@ def main(argv):
         if "--json" in argv:
             return check_json(u)
         u.check(quiet="--quiet" in argv)
+        # An extension that could not be fetched at start (no network then)
+        # is fetched with the daily check.
+        Extensions(u).sync(quiet=True)
         return 0
     if cmd == "download":
         return u.download()

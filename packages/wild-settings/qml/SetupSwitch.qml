@@ -2,7 +2,7 @@ import QtQuick
 import Wild.Ui
 
 // The boards' switch: 52 by 32, 9 corners, a 24 knob with 6 corners that
-// springs across.
+// springs across, dark on the accent when on.
 Rectangle {
     id: sw
     property bool on: false
@@ -25,6 +25,7 @@ Rectangle {
         width: Theme.u(24)
         height: width
         radius: Theme.u(6)
-        color: "#ffffff"
+        color: sw.on ? Theme.accentInk : "#ffffff"
+        Behavior on color { ColorAnimation { duration: Theme.ms(200) } }
     }
 }

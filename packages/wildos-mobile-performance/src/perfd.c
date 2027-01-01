@@ -128,6 +128,7 @@ static void config_defaults(void)
     cfg.bg_uclamp_max = 40;
     cfg.boost_uclamp_min = 50;
     cfg.boost_ms = 250;
+    cfg.launch_boost_ms = 1500;
     cfg.n_launchers = 2;
     strcpy(cfg.launchers[0], "wild");
     strcpy(cfg.launchers[1], "flatpak");
@@ -146,6 +147,8 @@ static void config_defaults(void)
     cfg.guard_pct = 50;
     cfg.guard_window_s = 30;
     cfg.thermal_hysteresis = 2;
+    cfg.thermal_chip = 0;
+    cfg.thermal_chip_min = 40;
     {
         static const int cases[] = {39, 41, 43, 45}, socs[] = {65, 72, 78, 84};
         static const int bigs[] = {100, 75, 55, 35, 20}, mids[] = {100, 100, 75, 55, 40},
@@ -182,6 +185,7 @@ static void config_file(const char *path)
         else if (!strcmp(key, "bg_uclamp_max")) cfg.bg_uclamp_max = v;
         else if (!strcmp(key, "boost_uclamp_min")) cfg.boost_uclamp_min = v;
         else if (!strcmp(key, "boost_ms")) cfg.boost_ms = v;
+        else if (!strcmp(key, "launch_boost_ms")) cfg.launch_boost_ms = v;
         else if (!strcmp(key, "boost_freq")) cfg.n_boost_freq = split_words(value, cfg.boost_freq, MAX_LIST);
         else if (!strcmp(key, "launchers")) cfg.n_launchers = split_words(value, cfg.launchers, MAX_LIST);
         else if (!strcmp(key, "protect")) cfg.n_protect = split_words(value, cfg.protect, MAX_LIST);
@@ -208,6 +212,11 @@ static void config_file(const char *path)
             for (char *w = strtok(value, " \t"); w && cfg.n_pin < MAX_LIST; w = strtok(NULL, " \t"))
                 snprintf(cfg.pin[cfg.n_pin++], 256, "%s", w);
         }
+        else if (!strcmp(key, "realtime")) {
+            cfg.n_realtime = 0;
+            for (char *w = strtok(value, " \t"); w && cfg.n_realtime < MAX_LIST; w = strtok(NULL, " \t"))
+                snprintf(cfg.realtime[cfg.n_realtime++], sizeof cfg.realtime[0], "%s", w);
+        }
         else if (!strcmp(key, "pin_budget_mb")) cfg.pin_budget_mb = v;
         else if (!strcmp(key, "pin_min_ram_mb")) cfg.pin_min_ram_mb = v;
         else if (!strcmp(key, "preload_after_s")) cfg.preload_after_s = v;
@@ -218,6 +227,8 @@ static void config_file(const char *path)
         else if (!strcmp(key, "guard_pct")) cfg.guard_pct = v;
         else if (!strcmp(key, "guard_window_s")) cfg.guard_window_s = v > 5 ? v : 5;
         else if (!strcmp(key, "thermal_hysteresis")) cfg.thermal_hysteresis = v;
+        else if (!strcmp(key, "thermal_chip")) cfg.thermal_chip = v;
+        else if (!strcmp(key, "thermal_chip_min")) cfg.thermal_chip_min = v;
         else if (!strcmp(key, "thermal_case")) cfg.n_thermal_steps = int_list(value, cfg.thermal_case, MAX_STEPS);
         else if (!strcmp(key, "thermal_soc")) int_list(value, cfg.thermal_soc, MAX_STEPS);
         else if (!strcmp(key, "thermal_big")) int_list(value, cfg.thermal_big, MAX_STEPS + 1);
@@ -287,7 +298,25 @@ static void state_read(void)
                  next.screen_on ? "on" : "off");
     if (next.screen_on != shell.screen_on)
         memory_rate(next.screen_on);
+    if (next.screen_on && !shell.screen_on)
+        thermal_screen_on();
     shell = next;
+}
+
+// A group's floor counts only up to its parents', which start at 0, so the
+// boost needs them open. Only where the groups below have a floor of their
+// own: without the cpu controller they would take this one, all the time.
+static void open_floor(const char *dir)
+{
+    char path[640], buf[256];
+    snprintf(path, sizeof path, "%s/cgroup.subtree_control", dir);
+    write_file(path, "+cpu");
+    bool below = false;
+    if (read_file(path, buf, sizeof buf) >= 0)
+        for (char *w = strtok(buf, " \n"); w; w = strtok(NULL, " \n"))
+            below |= !strcmp(w, "cpu");
+    snprintf(path, sizeof path, "%s/cpu.uclamp.min", dir);
+    write_file(path, below ? "max" : "0");
 }
 
 static void watch_user(void)
@@ -326,6 +355,18 @@ static void watch_user(void)
     char probe[600];
     snprintf(probe, sizeof probe, "%s/cpu.uclamp.min", app_slice);
     have_uclamp = access(probe, F_OK) == 0;
+
+    if (have_uclamp) {
+        char dir[560];
+        snprintf(dir, sizeof dir, "%.*s/session.slice",
+                 (int)(strrchr(app_slice, '/') - app_slice), app_slice);
+        open_floor(dir);
+        snprintf(dir, sizeof dir, "%s", app_slice);
+        do {
+            open_floor(dir);
+            *strrchr(dir, '/') = 0;
+        } while (strcmp(dir, "/sys/fs/cgroup"));
+    }
 }
 
 static void login_changed(void)

@@ -1,3 +1,13 @@
+wild-store (0.1.13) trixie; urgency=medium
+
+  * Get on Android apps first adds the Android apps system extension for
+    this release (Waydroid and its helpers) through the system updater,
+    then downloads Android itself, in one go with its progress. Remove
+    takes both away again. Android apps showed "Not on this version of
+    Wild OS yet" on every release, since nothing brought Waydroid.
+
+ -- Wild OS <dev@wildos.invalid>  Sat, 19 Dec 2026 18:00:00 +0000
+
 wild-store (0.1.12) trixie; urgency=medium
 
   * Store settings, from the gear on Library: Sources as the Store Settings

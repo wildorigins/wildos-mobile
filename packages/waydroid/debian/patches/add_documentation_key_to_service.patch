@@ -1,0 +1,17 @@
+Description: add documentation key to the service
+
+Author: Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>
+
+Forwarded: no
+
+diff --git a/systemd/waydroid-container.service b/systemd/waydroid-container.service
+index 458cc93..9a87387 100644
+--- a/systemd/waydroid-container.service
++++ b/systemd/waydroid-container.service
+@@ -1,5 +1,6 @@
+ [Unit]
+ Description=Waydroid Container
++Documentation=man:waydroid(1)
+ 
+ [Service]
+ UMask=0022

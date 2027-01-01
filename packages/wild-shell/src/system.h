@@ -9,6 +9,8 @@
 // that reports back when it is done.
 #pragma once
 
+#include "chargerpolicy.h"
+
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QElapsedTimer>
@@ -70,6 +72,9 @@ public:
     bool hasBattery() const { return m_hasBattery; }
     // UPower's OnBattery: false on the charger and on machines with no battery.
     bool onBattery() const { return m_onBattery; }
+    // On a charger that keeps up: false on battery, and also when plugged
+    // into a source too weak to stop the battery draining.
+    bool chargerKeepsUp() const { return chargerpolicy::chargerKeepsUp(m_onBattery, m_hasBattery, m_batteryState); }
     bool hasWifi() const { return !m_wifiDevice.isEmpty(); }
     bool wifiEnabled() const { return m_wifiEnabled; }
     bool wifiConnected() const { return m_wifiConnected; }
@@ -195,6 +200,7 @@ private:
     bool m_onBattery = false;
     int m_battery = 100;
     bool m_charging = false;
+    unsigned m_batteryState = 0;
     bool m_hasBattery = false;
     QString m_wifiDevice;
     bool m_wifiEnabled = false;

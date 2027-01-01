@@ -1,0 +1,41 @@
+.TH BINDER-PING 1 "2026-05-07" "libgbinder" "User Commands"
+.SH NAME
+binder-ping \- check if a specific binder service is alive
+.SH SYNOPSIS
+.B binder-ping
+[\fIOPTION\fR...] \fIFQNAME\fR
+.SH DESCRIPTION
+\fBbinder-ping\fR sends a ping transaction to the fully‑qualified binder
+service name \fIFQNAME\fR and reports whether the service is alive (responding).
+The argument \fIFQNAME\fR is mandatory; running the command without it shows the
+help message and exits.
+.PP
+This is a simple availability check and does not require any specific
+transaction data.
+.SH OPTIONS
+.TP
+\fB\-d\fR, \fB--device\fR=\fIDEVICE\fR
+Binder device (default: \fI/dev/hwbinder\fR).
+.TP
+\fB\-v\fR, \fB--verbose\fR
+Enable verbose output.
+.TP
+\fB\-q\fR, \fB--quiet\fR
+Suppress non‑error messages.
+.TP
+\fB\-h\fR, \fB--help\fR
+Show help options.
+.SH EXAMPLE
+Ping a single service:
+.PP
+  binder-ping android.hardware.sensors@1.0::ISensors/default
+.PP
+Use a different binder device:
+.PP
+  binder-ping -d /dev/binder some.service::Iface/default
+.SH SEE ALSO
+.BR binder-call (1),
+.BR binder-list (1),
+.BR binder-bridge (1)
+.PP
+Project repository: \fIhttps://github.com/mer-hybris/libgbinder\fR

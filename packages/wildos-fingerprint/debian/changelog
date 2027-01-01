@@ -1,3 +1,10 @@
+wildos-fingerprint (0.2.2) trixie; urgency=medium
+
+  * OnePlus 6T: an ordinary restart while the stack starts no longer makes
+    the next start skip fingerprint unlock.
+
+ -- Wild OS <dev@wildos.invalid>  Fri, 01 Jan 2027 12:35:00 +0000
+
 wildos-fingerprint (0.2.1) trixie; urgency=medium
 
   * OnePlus 6T: the stack starts from wildos-fp-fajita.timer 45 s after

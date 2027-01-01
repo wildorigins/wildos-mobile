@@ -18,8 +18,8 @@ class Device : public QObject
     Q_PROPERTY(QString batteryDetail READ batteryDetail NOTIFY batteryChanged)
     // Under the level on Settings > Battery: "Until 21:40", "Full by 14:20".
     Q_PROPERTY(QString batteryUntil READ batteryUntil NOTIFY batteryChanged)
-    // The battery's capacity against its design, from UPower; empty when the
-    // charger driver does not report it.
+    // The battery's full charge against its design, from the fuel gauge
+    // (UPower when the gauge has no sysfs pair); empty when neither reports it.
     Q_PROPERTY(QString batteryHealth READ batteryHealth NOTIFY batteryChanged)
     Q_PROPERTY(bool hasPowerSaver READ hasPowerSaver NOTIFY batteryChanged)
     Q_PROPERTY(bool powerSaver READ powerSaver NOTIFY batteryChanged)

@@ -1,0 +1,23 @@
+Description: fix upstream clean
+Upstream clean removes some packaging files
+
+Author: Seyed Mohamad Amin Modaresi <modaresisofthard@proton.me>
+
+Forwarded: https://github.com/mer-hybris/libgbinder/pull/169
+diff --git a/Makefile b/Makefile
+index f2892c9..215c27e 100644
+--- a/Makefile
++++ b/Makefile
+@@ -243,12 +243,9 @@ clean:
+ 	$(MAKE) -C test clean
+ 	$(MAKE) -C unit clean
+ 	rm -fr test/coverage/results test/coverage/*.gcov
+-	rm -f *~ $(SRC_DIR)/*~ $(INCLUDE_DIR)/*~
+ 	rm -fr $(BUILD_DIR) RPMS installroot
+-	rm -fr debian/tmp debian/libgbinder debian/libgbinder-dev
+ 	rm -f documentation.list debian/files debian/*.substvars
+ 	rm -f debian/*.debhelper.log debian/*.debhelper debian/*~
+-	rm -f debian/libgbinder.install debian/libgbinder-dev.install
+ 
+ test:
+ 	$(MAKE) -C unit test

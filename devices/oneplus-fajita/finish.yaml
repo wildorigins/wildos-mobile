@@ -8,6 +8,11 @@ architecture: {{ $architecture }}
 
 actions:
   - action: run
+    description: No unit waits for a partition systemd is told to ignore
+    chroot: true
+    script: check-partition-units.sh
+
+  - action: run
     description: Write the kernel command line
     chroot: true
     script: write-cmdline.sh

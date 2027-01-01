@@ -18,7 +18,7 @@ qt_add_executable(wild-settings
     src/style.cpp src/style.h
     src/network.cpp src/network.h
     src/sound.cpp src/sound.h
-    src/device.cpp src/device.h
+    src/device.cpp src/device.h src/batteryhealth.h
     src/protection.cpp src/protection.h
     src/updates.cpp src/updates.h
     src/apps.cpp src/apps.h
@@ -47,3 +47,11 @@ qt_add_qml_module(wild-settings
 target_link_libraries(wild-settings PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::DBus Qt6::Concurrent Qt6::Sql pam)
 
 install(TARGETS wild-settings RUNTIME DESTINATION bin)
+
+option(BUILD_TESTING "Build the tests" OFF)
+if(BUILD_TESTING)
+    enable_testing()
+    add_executable(battery-health tests/battery-health.cpp)
+    target_include_directories(battery-health PRIVATE src)
+    add_test(NAME battery-health COMMAND battery-health)
+endif()

@@ -1,3 +1,22 @@
+wild-settings (0.6.51) trixie; urgency=medium
+
+  * First-run setup sets the time zone, as Android and iOS do: from the
+    mobile network's country, else the country the Wi-Fi access points
+    announce, else the language picked on the first screen. A fresh 6T in
+    the UK stayed on UTC. New helper /usr/libexec/wild-settings/wild-timezone;
+    Depends iw and tzdata.
+
+ -- Wild OS <dev@wildos.invalid>  Sat, 19 Dec 2026 16:00:00 +0000
+
+wild-settings (0.6.50) trixie; urgency=medium
+
+  * Battery health reads the fuel gauge's full charge against its design
+    (charge_full and charge_full_design, else the energy pair). UPower's
+    Capacity is made up from the percentage on gauges that report charge,
+    so a 6T battery holding 3144 of 3640 mAh showed Normal, 100% of new.
+
+ -- Wild OS <dev@wildos.invalid>  Sat, 19 Dec 2026 16:00:00 +0000
+
 wild-settings (0.6.49) trixie; urgency=medium
 
   * Setup: the keyboard goes away once the Wi-Fi password sheet closes or

@@ -169,9 +169,22 @@ cmd_config() {
     prepare_tree
     apt-get install -y -qq --no-install-recommends bc bison flex libssl-dev >/dev/null
     rm -rf "$work/o-config"
-    # shellcheck disable=SC2046
-    make -s -C "$work/src" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- O="$work/o-config" \
-        "$DEFCONFIG" $(fragment_names) >/dev/null
+    if [ -d "$work/src/debian/config" ]; then
+        # 7.x packaging: no defconfig in the tree, the package's own config
+        # files one after another (CONFIGS in its debian/rules), ours last.
+        local f files=""
+        for f in debian debian.arm64 mobian "$family"; do files="$files $work/src/debian/config/$f.config"; done
+        for f in $FRAGMENTS; do files="$files $REPO_ROOT/kernel/$f"; done
+        mkdir -p "$work/o-config"
+        # shellcheck disable=SC2086
+        cat $files > "$work/o-config/.config"
+        make -s -C "$work/src" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- O="$work/o-config" \
+            olddefconfig >/dev/null 2>"$out/config.log" || { tail -20 "$out/config.log" >&2; die "could not configure the kernel"; }
+    else
+        # shellcheck disable=SC2046
+        make -s -C "$work/src" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- O="$work/o-config" \
+            "$DEFCONFIG" $(fragment_names) >/dev/null
+    fi
     check_config "$work/o-config/.config"
     cp "$work/o-config/.config" "$out/config-$KERNEL_RELEASE"
     log "fragments apply cleanly; config in build/kernel/$family/config-$KERNEL_RELEASE"
@@ -231,6 +244,13 @@ cmd_kernel() {
     log "installing build dependencies"
     apt-get build-dep -y -q -a arm64 -Pcross "$work/src" > "$out/build-dep.log" 2>&1 \
         || { tail -20 "$out/build-dep.log" >&2; die "build dependencies failed"; }
+    # A fragment line that does not take shows up now, not after the build.
+    if grep -q '^\.config:' "$work/src/debian/rules"; then
+        make -s -C "$work/src" -f debian/rules .config DEB_BUILD_PROFILES=cross DEB_HOST_ARCH=arm64 \
+            DEB_HOST_GNU_TYPE=aarch64-linux-gnu >/dev/null 2>"$out/config.log" \
+            || { tail -20 "$out/config.log" >&2; die "could not configure the kernel"; }
+        check_config "$work/src/.config"
+    fi
     local jobs="${WILDOS_KERNEL_JOBS:-$(nproc)}" start end
     log "building $KERNEL_RELEASE with $jobs jobs (log: build/kernel/$family/build.log)"
     start="$(date +%s)"

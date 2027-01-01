@@ -19,10 +19,20 @@
         DIR/release/<V>/: the images, signed manifest.json and flash-all
         scripts the web installer and the command line install from.
 
+    tools/wild-release extension --device DEV --artifacts DIR --version V --name NAME [--keys DIR]
+        A system extension the image build made (DIR/wildos-NAME.raw, from
+        tools/build.sh extension) sealed for release V: its dm-verity hash
+        tree and root hash, and a manifest signed like the update index, in
+        DIR/release/<V>/extensions/ (docs/android-apps.md).
+
     tools/wild-release publish --repo DIR --release RELDIR [--notes TEXT]... [--keys DIR]
         Adds a release to a static update directory (any web host can serve
-        it): the bundle, its block list, and a new signed index.json with
-        the download size from every earlier release.
+        it): the bundle, its block list, its system extensions and a new
+        signed index.json with the download size from every earlier release.
+
+    tools/wild-release publish-extensions --repo DIR --release RELDIR
+        Adds the system extensions of a release already published, never
+        replacing one that is there.
 
     tools/wild-release serve --repo DIR [--port 8780] [--log FILE]
         Serves an update directory over HTTP with range requests (what RAUC
@@ -201,6 +211,18 @@ def block_hashes(*paths):
     return bytes(out)
 
 
+def refuse_dev_image(device, boot):
+    """A phone's boot image with wildos.dev=1 opens a root shell over USB
+    before the PIN. Read from the image itself, so it does not matter how the
+    flag got there. The virtual phones keep it."""
+    if not device_conf(device).get("DEVICE_INSTALL", "").startswith("fastboot"):
+        return
+    with open(boot, "rb") as f:
+        if b"wildos.dev=1" in f.read():
+            raise SystemExit(f"wild-release: {boot} is a development image (wildos.dev=1), "
+                             "which is never published")
+
+
 def image(args):
     conf = device_conf(args.device)
     name = f"wildos-mobile-{args.device}"
@@ -228,6 +250,8 @@ def image(args):
     else:
         make_boot_image(conf, os.path.join(art, f"{name}.vmlinuz"), os.path.join(art, f"{name}.boot-initrd"),
                         " ".join(cmdline), boot, args.keys)
+    if os.path.realpath(args.keys) == os.path.join(REPO_ROOT, "build", "release-keys"):
+        refuse_dev_image(args.device, boot)
     if os.path.getsize(boot) > size_bytes(conf["DEVICE_BOOT_SIZE"]):
         raise SystemExit("wild-release: the boot image does not fit its partition")
 
@@ -611,9 +635,85 @@ def sign_index(path, keys):
          "-out", path + ".p7s"])
 
 
+def sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def extension(args):
+    """wildos-NAME.raw from the build, with the files systemd-sysext reads
+    beside it (.verity, the hash tree, and .roothash), and NAME.json, which
+    says what the files are and which release they belong to, signed as
+    NAME.json.p7s. The phone checks the signature, then every file's hash,
+    and dm-verity checks every block whenever the extension is merged."""
+    conf = device_conf(args.device)
+    compatible = conf.get("DEVICE_COMPATIBLE", f"wildos-mobile-{args.device}")
+    rel = os.path.join(args.artifacts, "release", args.version)
+    if not os.path.isdir(rel):
+        raise SystemExit(f"wild-release: no release {args.version} in {args.artifacts}/release")
+    out = os.path.join(rel, "extensions")
+    os.makedirs(out, exist_ok=True)
+    base = f"wildos-{args.name}"
+    raw = os.path.join(out, base + ".raw")
+    shutil.copyfile(os.path.join(args.artifacts, base + ".raw"), raw)
+    files_list = os.path.join(args.artifacts, base + ".files")
+    if os.path.exists(files_list):
+        shutil.copyfile(files_list, os.path.join(out, base + ".files"))
+    verity = os.path.join(out, base + ".verity")
+    salt = hashlib.sha256(f"wildos-{args.name}:{compatible}:{args.version}".encode()).hexdigest()
+    r = run(["veritysetup", "format", "--data-block-size", str(BLOCK), "--hash-block-size", str(BLOCK),
+             "--salt", salt, raw, verity], capture_output=True, text=True)
+    roothash = re.search(r"Root hash:\s*([0-9a-f]+)", r.stdout).group(1)
+    with open(os.path.join(out, base + ".roothash"), "w") as f:
+        f.write(roothash + "\n")
+    manifest = {
+        "format": 1, "name": args.name, "compatible": compatible, "version": args.version,
+        "roothash": roothash,
+        "files": {os.path.basename(p): {"size": os.path.getsize(p), "sha256": sha256_of(p)}
+                  for p in (raw, verity)},
+    }
+    path = os.path.join(out, args.name + ".json")
+    with open(path, "w") as f:
+        json.dump(manifest, f, indent=1)
+        f.write("\n")
+    sign_index(path, args.keys)
+    print(json.dumps(manifest, indent=1))
+
+
+def publish_extensions(release, repo, version):
+    """A release's extensions into the update directory, under
+    extensions/<version>/, next to its bundle. Never replaced once there."""
+    src = os.path.join(release, "extensions")
+    if not os.path.isdir(src):
+        return
+    dst = os.path.join(repo, "extensions", version)
+    os.makedirs(dst, exist_ok=True)
+    for name in sorted(os.listdir(src)):
+        if not (name.endswith(".json") or name.endswith(".json.p7s") or name.endswith(".raw")
+                or name.endswith(".verity")):
+            continue
+        target = os.path.join(dst, name)
+        if os.path.exists(target):
+            if sha256_of(target) != sha256_of(os.path.join(src, name)):
+                raise SystemExit(f"wild-release: {target} is published already and differs; releases never change")
+            continue
+        shutil.copyfile(os.path.join(src, name), target)
+        print("extension file:", os.path.relpath(target, repo))
+
+
+def publish_extensions_cmd(args):
+    with open(os.path.join(args.release, "release.json")) as f:
+        info = json.load(f)
+    publish_extensions(args.release, args.repo, info["version"])
+
+
 def publish(args):
     with open(os.path.join(args.release, "release.json")) as f:
         info = json.load(f)
+    refuse_dev_image(info["device"], os.path.join(args.release, "boot.img"))
     repo = args.repo
     os.makedirs(os.path.join(repo, "bundles"), exist_ok=True)
     os.makedirs(os.path.join(repo, "meta"), exist_ok=True)
@@ -628,6 +728,7 @@ def publish(args):
     if any(r["version"] == info["version"] for r in index["releases"]):
         raise SystemExit(f"wild-release: {info['version']} is published already; releases never change")
 
+    publish_extensions(args.release, repo, info["version"])
     bundle_dst = os.path.join(repo, "bundles", info["bundle"])
     shutil.copyfile(os.path.join(args.release, info["bundle"]), bundle_dst)
     blocks_name = f"{info['bundle']}.blocks"
@@ -758,6 +859,15 @@ def main():
     fc.add_argument("--artifacts", required=True)
     fc.add_argument("--version", required=True)
     fc.add_argument("--keys", default=default_keys)
+    e = sub.add_parser("extension")
+    e.add_argument("--device", required=True)
+    e.add_argument("--artifacts", required=True)
+    e.add_argument("--version", required=True)
+    e.add_argument("--name", required=True)
+    e.add_argument("--keys", default=default_keys)
+    pe = sub.add_parser("publish-extensions")
+    pe.add_argument("--repo", required=True)
+    pe.add_argument("--release", required=True)
     p = sub.add_parser("publish")
     p.add_argument("--repo", required=True)
     p.add_argument("--release", required=True)
@@ -768,7 +878,8 @@ def main():
     s.add_argument("--port", type=int, default=8780)
     s.add_argument("--log")
     a = ap.parse_args()
-    {"keygen": keygen, "image": image, "factory": factory_cmd, "publish": publish, "serve": serve}[a.cmd](a)
+    {"keygen": keygen, "image": image, "factory": factory_cmd, "extension": extension,
+     "publish-extensions": publish_extensions_cmd, "publish": publish, "serve": serve}[a.cmd](a)
 
 
 if __name__ == "__main__":

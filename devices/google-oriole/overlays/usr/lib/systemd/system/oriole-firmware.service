@@ -5,7 +5,7 @@ Description=Pixel 6 firmware from the phone's own vendor partition
 DefaultDependencies=no
 Conflicts=shutdown.target
 Before=systemd-udev-trigger.service systemd-modules-load.service sysinit.target shutdown.target
-ConditionPathExists=!/var/lib/wildos/firmware/.oriole-firmware
+ConditionPathExists=!/var/lib/wildos/firmware/.oriole-firmware-2
 
 [Service]
 Type=oneshot
