@@ -1,0 +1,33 @@
+From: Wild OS
+Subject: [PATCH] drm/msm: do not refuse the frame that answers a flip event
+
+The compositor turns the unused cursor plane off in every commit. A plane
+without a CRTC is tracked by the atomic helpers' fake commit, whose
+flip_done was only completed at the very end of the commit, after the
+flip event had gone to userspace. A compositor that answers the event
+with its next frame at once (about 1 ms on a Pixel 3 XL) then got -EBUSY,
+and that frame was lost: 80 in two and a half minutes of use.
+
+Complete it before the event is sent, as
+drm_atomic_helper_wait_for_flip_done() does for other drivers.
+
+Checked on a Pixel 3 XL: none of about 7000 commits refused.
+---
+--- a/drivers/gpu/drm/msm/msm_atomic.c	2026-12-21 14:53:03
++++ b/drivers/gpu/drm/msm/msm_atomic.c	2026-12-21 14:53:03
+@@ -312,6 +312,15 @@
+ 
+ 	vblank_put(kms, crtc_mask);
+ 
++	/*
++	 * Planes without a CRTC are tracked by the fake commit. Complete it
++	 * before complete_commit() sends the flip event, as
++	 * drm_atomic_helper_wait_for_flip_done() does, or userspace that
++	 * answers the event quickly gets -EBUSY for them.
++	 */
++	if (state->fake_commit)
++		complete_all(&state->fake_commit->flip_done);
++
+ 	lock_crtcs(kms, crtc_mask);
+ 	kms->funcs->complete_commit(kms, crtc_mask);
+ 	unlock_crtcs(kms, crtc_mask);

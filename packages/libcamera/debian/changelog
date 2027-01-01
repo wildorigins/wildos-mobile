@@ -1,3 +1,18 @@
+libcamera (0.7.2-1wildos8) trixie; urgency=medium
+
+  * Patch 0015: helper and static properties for the Sony IMX363, so the
+    exposure loop knows its gain and the viewfinder no longer takes
+    seconds to brighten.
+
+ -- Wild OS <dev@wildos.invalid>  Mon, 21 Dec 2026 17:10:00 +0000
+
+libcamera (0.7.2-1wildos7) trixie; urgency=medium
+
+  * A starting tuning file for the Sony IMX363, the Pixel 3 and 3 XL's
+    rear camera (black level, white balance, exposure).
+
+ -- Wild OS <dev@wildos.invalid>  Sat, 05 Dec 2026 15:20:00 +0000
+
 libcamera (0.7.2-1wildos6) trixie; urgency=medium
 
   * Patch 0014: helpers and static properties for the OnePlus 6T's Sony

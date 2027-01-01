@@ -1,0 +1,15 @@
+# What the Pixel 3 XL needs before the root filesystem is mounted, with
+# MODULES=list (conf.d/wildos-device.conf). Storage (UFS), I2C, pinctrl,
+# regulators, interconnects and the crypto engine are built into the
+# kernel; dependencies of the modules below come along.
+# Root: LUKS on the UFS.
+dm_crypt
+# The disk unlock screen: the display clock controller, msm (the panel
+# driver, panel-samsung-s6e3ha8 with our patch 0009, is built in) and the
+# Samsung S6SY761 touchscreen. Without dispcc in here msm-mdss gives up
+# waiting for it and the display never starts. The GPU stays a separate
+# DRM device; the zap shader
+# and DSP firmware come from qcom-phone-utils' initramfs hook.
+dispcc_sdm845
+msm
+s6sy761

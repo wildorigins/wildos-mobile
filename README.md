@@ -28,6 +28,7 @@ phones home.
 |-------|---------|--------------|
 | OnePlus 6T (`oneplus-fajita`) | [Web installer](https://wildos.io/install/) | Finds the mobile network but doesn't hold it yet: use Wi-Fi. A fix will come as an update. |
 | Pixel 6 (`google-oriole`) | [Web installer](https://wildos.io/install/) | Calls and texts are untested. On IPv6-only networks (such as EE) apps that need IPv4 don't work over mobile data. |
+| Pixel 3 XL (`google-crosshatch`) | Build it yourself (`tools/build.sh -d google-crosshatch image`) | Bring-up, not for daily use: it feels slow, the cameras have no autofocus, and calls, texts and mobile data are untested. See [devices/google-crosshatch/README.md](devices/google-crosshatch/README.md). |
 
 The installer runs in Chrome, Edge or Brave on a computer, takes about 15
 minutes and wipes the phone. It tells which phone is connected. The OnePlus 6,
