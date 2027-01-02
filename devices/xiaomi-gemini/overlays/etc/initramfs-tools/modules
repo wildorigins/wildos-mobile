@@ -1,0 +1,15 @@
+# What the Xiaomi Mi 5 needs before the root filesystem is mounted, with
+# MODULES=list (conf.d/wildos-device.conf). Storage (UFS and its Qualcomm
+# PHY), I2C, pinctrl, regulators, interconnects, the display clock
+# controller (msm8996's MMCC) and the Synaptics RMI4 touchscreen are built
+# into the kernel in the msm8996 config this port is based on
+# (postmarketOS's config-postmarketos-qcom-msm8996); dependencies of the
+# modules below come along.
+# Root: LUKS on the UFS.
+dm_crypt
+# The disk unlock screen: the display (MSM DRM and the Mi 5's JDI panel)
+# and the vibration motor. The GPU microcode follows msm; the zap shader
+# and DSP firmware come from qcom-phone-utils' initramfs hook.
+msm
+panel_jdi_fhd_r63452
+qcom_spmi_haptics

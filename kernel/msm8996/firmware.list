@@ -1,0 +1,13 @@
+# Firmware the Xiaomi Mi 5 loads that is not device-signed, taken from
+# linux-firmware at the tag in firmware.conf. The device-signed blobs
+# (GPU zap shader, ADSP, modem mba/modem, SLPI, Venus) are packaged from
+# the pinned firmware-xiaomi-gemini tarball instead (kernel.conf,
+# FIRMWARE_FILES); unlike fajita, nothing here waits for droid-juicer to
+# harvest them, though that route stays available as a fallback.
+# Format: sha256 path
+#
+# TODO: the hashes below are placeholders. Fill them from linux-firmware
+# tag 20250410 (and check them against Debian trixie's firmware-atheros,
+# as the sdm845 list does) before the first firmware build.
+TODO ath10k/QCA6174/hw3.0/board-2.bin
+TODO ath10k/QCA6174/hw3.0/firmware-6.bin

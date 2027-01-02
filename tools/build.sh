@@ -210,6 +210,14 @@ cmd_image() {
     # Our packages go into the image; build them first with `packages`.
     # shellcheck source=/dev/null
     . "$REPO_ROOT/devices/$device/device.conf"
+    # A device may set DEVICE_SLOT_BACKEND to an empty value to say no
+    # backend fits (a phone without A/B slots); the slot_backend tag
+    # below would otherwise silently substitute gpt for it. Stop
+    # instead. An unset variable keeps the default, and every device
+    # that sets a backend sets a real one, so nothing else changes.
+    if [ "${DEVICE_SLOT_BACKEND+x}" = x ] && [ -z "$DEVICE_SLOT_BACKEND" ]; then
+        die "device $device: DEVICE_SLOT_BACKEND is set but empty (no slot backend); not building an image"
+    fi
     if ! ls "$out_root/debs/$DEVICE_ARCH"/*.deb >/dev/null 2>&1; then
         die "no $DEVICE_ARCH packages in $out_root/debs/$DEVICE_ARCH; run: tools/build.sh -d $device packages"
     fi

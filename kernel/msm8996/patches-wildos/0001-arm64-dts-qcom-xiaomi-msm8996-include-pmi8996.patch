@@ -1,0 +1,42 @@
+arm64: dts: qcom: msm8996-xiaomi-common: include pmi8996.dtsi
+
+The Xiaomi msm8996 boards (gemini and its siblings) have a PMI8996
+PMIC, but msm8996-xiaomi-common.dtsi only includes pmi8994.dtsi, so
+the charger and fuel gauge bind with their PMI8994 driver data:
+
+- qcom-smbchg uses the PMI8994 termination-current and input-limit
+  tables (the register encodings differ on PMI8996), and
+- qcom-fg uses the rev1 SRAM register map (cfg/ctl/addr/wr0/rd0 at
+  0x440..0x44c) where PMI8996 has the rev3 map (0x450..0x467), so
+  every fuel-gauge SRAM transaction — battery temperature, current
+  and the SRAM voltage read — goes to the wrong registers.
+
+pmi8996.dtsi is the tree's own override fragment for exactly this:
+it retargets the two compatibles to qcom,pmi8996-smbchg and
+qcom,pmi8996-fg. The other PMI8996 boards already include it right
+after pmi8994.dtsi (msm8996-oneplus-common.dtsi,
+msm8996-sony-xperia-tone.dtsi); the Xiaomi file never got it, most
+likely because it predates both drivers.
+
+gemini's own qcom,pmic-id in msm8996-xiaomi-gemini.dts is defined
+after the include and still wins, so ABL's device-tree selection is
+unchanged. Validated by compiling msm8996-xiaomi-gemini.dtb with
+this patch applied: charger@1000 and fuel-gauge@4000 come out with
+the pmi8996 compatibles, status okay, monitored-battery intact.
+
+---
+ arch/arm64/boot/dts/qcom/msm8996-xiaomi-common.dtsi | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8996-xiaomi-common.dtsi b/arch/arm64/boot/dts/qcom/msm8996-xiaomi-common.dtsi
+index 6708a1883..5134569df 100644
+--- a/arch/arm64/boot/dts/qcom/msm8996-xiaomi-common.dtsi
++++ b/arch/arm64/boot/dts/qcom/msm8996-xiaomi-common.dtsi
+@@ -5,6 +5,7 @@
+ 
+ #include "pm8994.dtsi"
+ #include "pmi8994.dtsi"
++#include "pmi8996.dtsi"
+ #include <dt-bindings/input/input.h>
+ #include <dt-bindings/gpio/gpio.h>
+ #include <dt-bindings/leds/common.h>
