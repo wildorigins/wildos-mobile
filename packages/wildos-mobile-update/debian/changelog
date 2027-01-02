@@ -1,3 +1,10 @@
+wildos-mobile-update (0.1.24) trixie; urgency=medium
+
+  * The download count no longer runs past its total ("68 of 33 MB"): the
+    total left out the small gaps the downloader reads across.
+
+ -- Wild OS <dev@wildos.invalid>  Fri, 01 Jan 2027 15:30:00 +0000
+
 wildos-mobile-update (0.1.23) trixie; urgency=medium
 
   * A phone with Android apps added starts again: the merge ran before

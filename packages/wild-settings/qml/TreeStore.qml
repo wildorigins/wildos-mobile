@@ -916,11 +916,12 @@ protector: qsTr("The touch driver has no screen protector mode"),
         // which Clock's next alarm tells it.
         if (row[0] === "rad" && k === "charging" && row[2] === "Adaptive")
             return whyNow(k) !== "" ? whyNow(k) : Sys.exists("/usr/bin/wild-clock") ? "" : qsTr("Needs Clock, to know when you get up")
-        // Each network type on its own: the modem may not have it, and 2G
+        // Each network type on its own: the modem's plugin may not offer it,
+        // even on a phone that has it (5G on the Pixel 6), and 2G
         // only waits for Allow 2G, as on Android.
         if (row[0] === "rad" && k === "nettype") {
             if (whyNow(k) !== "") return whyNow(k)
-            if (Mobile.networkTypes.indexOf(row[2]) < 0) return qsTr("This modem has no %1").arg(row[2])
+            if (Mobile.networkTypes.indexOf(row[2]) < 0) return qsTr("Wild OS can't use %1 on this phone yet").arg(row[2])
             return row[2] === "2G" && !Mobile.allow2g ? qsTr("Turn on Allow 2G first") : ""
         }
         if (row[0] === "btn") return buttonWhy[row[1]] !== undefined ? buttonWhy[row[1]]() : ""

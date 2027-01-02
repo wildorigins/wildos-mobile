@@ -48,8 +48,21 @@ if [ -n "$UPSTREAM_GIT" ]; then
     repo="$cache/${UPSTREAM_NAME}.git-${UPSTREAM_COMMIT}"
     if [ ! -d "$repo/.git" ]; then
         rm -rf "$repo"
-        git clone --quiet --no-checkout "$UPSTREAM_GIT" "$repo"
-        git -C "$repo" checkout --quiet "$UPSTREAM_COMMIT"
+        if [ -n "$UPSTREAM_SUBDIR" ]; then
+            # One folder of a big repository: the whole desktop history is
+            # over 13 GB, and the commit still pins what is in the folder.
+            # Renamed when complete, so a fetch cut off is not taken for one.
+            rm -rf "$repo.part"
+            git init --quiet "$repo.part"
+            git -C "$repo.part" remote add origin "$UPSTREAM_GIT"
+            git -C "$repo.part" sparse-checkout set "$UPSTREAM_SUBDIR"
+            git -C "$repo.part" fetch --quiet --depth 1 --filter=blob:none origin "$UPSTREAM_COMMIT"
+            git -C "$repo.part" checkout --quiet "$UPSTREAM_COMMIT"
+            mv "$repo.part" "$repo"
+        else
+            git clone --quiet --no-checkout "$UPSTREAM_GIT" "$repo"
+            git -C "$repo" checkout --quiet "$UPSTREAM_COMMIT"
+        fi
         git -C "$repo" submodule --quiet update --init --recursive --depth 1
     fi
     actual="$(git -C "$repo" rev-parse HEAD)"

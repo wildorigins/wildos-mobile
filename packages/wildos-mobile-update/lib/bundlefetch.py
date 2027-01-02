@@ -627,7 +627,8 @@ class Download:
 
     def fetch(self):
         todo = self.cache.missing(self.need)
-        want = total(todo)
+        # What the fetcher downloads, the small gaps it reads across included.
+        want = total(split(todo))
         base = self.fetcher.done
         self.fetcher.progress = lambda done: self.progress(done - base, want)
         self.progress(0, want)

@@ -381,8 +381,8 @@ cmd_packages() {
     for pkg in "${wanted[@]}"; do
         [ -d "$pkg/debian" ] || continue
         name="$(basename "$pkg")"
-        # Packaging made ahead of its source (wildos-link, built in the
-        # desktop repo): nothing to build until upstream.conf is pinned.
+        # Packaging made ahead of its source: nothing to build until
+        # upstream.conf is pinned.
         if [ -f "$pkg/upstream.conf" ] && grep -q '^UPSTREAM_PENDING=1' "$pkg/upstream.conf"             && ! env | grep -q "^WILDOS_UPSTREAM_DIR_${name//-/_}="; then
             log "skipping $name: its upstream source is not pinned yet (upstream.conf)"
             continue

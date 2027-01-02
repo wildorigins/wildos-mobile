@@ -1,3 +1,10 @@
+wild-settings (0.6.52) trixie; urgency=medium
+
+  * Mobile network: a network type Wild OS can't set yet no longer says the
+    modem doesn't have it. The Pixel 6 has 5G (issue 7).
+
+ -- Wild OS <dev@wildos.invalid>  Sat, 02 Jan 2027 09:30:00 +0000
+
 wild-settings (0.6.51) trixie; urgency=medium
 
   * First-run setup sets the time zone, as Android and iOS do: from the
